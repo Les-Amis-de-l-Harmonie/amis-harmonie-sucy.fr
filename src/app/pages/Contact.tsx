@@ -1,20 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { Textarea } from "@/app/components/ui/textarea";
 import { Button } from "@/app/components/ui/button";
 import { ScrollReveal } from "@/app/components/ScrollReveal";
+import { CONTACT_MESSAGES, isValidPhone } from "@/lib/contact/fields";
+import { cn } from "@/lib/utils";
 
 export function Contact() {
   const [formState, setFormState] = useState<"idle" | "submitting" | "success" | "error">("idle");
+  const [meansError, setMeansError] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+
+  function showMeansError(message: string, target: HTMLInputElement | null) {
+    setMeansError(message);
+    setFormState("idle");
+    target?.focus();
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setFormState("submitting");
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+    const email = String(formData.get("email") ?? "").trim();
+    const telephone = String(formData.get("telephone") ?? "").trim();
 
-    const formData = new FormData(e.currentTarget);
+    if (!email && !telephone) {
+      showMeansError(CONTACT_MESSAGES.missingMeans, emailRef.current);
+      return;
+    }
+    if (telephone && !isValidPhone(telephone)) {
+      showMeansError(CONTACT_MESSAGES.invalidPhone, phoneRef.current);
+      return;
+    }
+
+    setMeansError(null);
+    setFormState("submitting");
 
     try {
       const response = await fetch("/api/contact", {
@@ -24,10 +48,23 @@ export function Contact() {
 
       if (response.ok) {
         setFormState("success");
-        (e.target as HTMLFormElement).reset();
-      } else {
-        setFormState("error");
+        form.reset();
+        return;
       }
+      const body: unknown = await response.json().catch(() => null);
+      if (
+        response.status === 400 &&
+        typeof body === "object" &&
+        body !== null &&
+        "error" in body &&
+        typeof body.error === "string"
+      ) {
+        const target =
+          body.error === CONTACT_MESSAGES.invalidPhone ? phoneRef.current : emailRef.current;
+        showMeansError(body.error, target);
+        return;
+      }
+      setFormState("error");
     } catch {
       setFormState("error");
     }
@@ -81,11 +118,52 @@ export function Contact() {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <Label htmlFor="email" className="text-gray-700 dark:text-gray-300">
-                  Email
-                </Label>
-                <Input type="email" id="email" name="email" required />
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="email" className="text-gray-700 dark:text-gray-300">
+                      E-mail
+                    </Label>
+                    <Input
+                      ref={emailRef}
+                      type="email"
+                      id="email"
+                      name="email"
+                      autoComplete="email"
+                      aria-describedby="contact-means"
+                      aria-invalid={meansError ? true : undefined}
+                      onInput={() => setMeansError(null)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="telephone" className="text-gray-700 dark:text-gray-300">
+                      Téléphone
+                    </Label>
+                    <Input
+                      ref={phoneRef}
+                      type="tel"
+                      id="telephone"
+                      name="telephone"
+                      autoComplete="tel"
+                      inputMode="tel"
+                      aria-describedby="contact-means"
+                      aria-invalid={meansError ? true : undefined}
+                      onInput={() => setMeansError(null)}
+                    />
+                  </div>
+                </div>
+                <p
+                  id="contact-means"
+                  role={meansError ? "alert" : undefined}
+                  className={cn(
+                    "text-sm",
+                    meansError
+                      ? "font-medium text-red-700 dark:text-red-400"
+                      : "text-gray-500 dark:text-gray-400"
+                  )}
+                >
+                  {meansError ?? "Au moins l'un des deux, pour que nous puissions vous répondre."}
+                </p>
               </div>
 
               <div className="space-y-1">

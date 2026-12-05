@@ -25,6 +25,7 @@ import {
 } from "@/app/components/ui/alert-dialog";
 import { Eye, Trash2, Search, ArrowUp, ArrowDown, ArrowUpDown, Mail } from "lucide-react";
 import type { ContactSubmission } from "@/db/types";
+import { phoneHref } from "@/lib/contact/fields";
 import { formatDateShort } from "@/lib/dates";
 import { Pagination } from "@/app/components/ui/pagination";
 import { EmptyState } from "@/app/components/ui/empty-state";
@@ -76,6 +77,7 @@ export function ContactAdminClient() {
         (item) =>
           `${item.prenom} ${item.nom}`.toLowerCase().includes(q) ||
           item.email.toLowerCase().includes(q) ||
+          (item.telephone ?? "").toLowerCase().includes(q) ||
           item.message.toLowerCase().includes(q)
       );
     }
@@ -136,7 +138,7 @@ export function ContactAdminClient() {
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Rechercher par nom, email ou message…"
+            placeholder="Rechercher par nom, email, téléphone ou message…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9"
@@ -185,6 +187,7 @@ export function ContactAdminClient() {
                       Email <SortIcon field="email" />
                     </div>
                   </TableHead>
+                  <TableHead>Téléphone</TableHead>
                   <TableHead>Message</TableHead>
                   <TableHead
                     className="cursor-pointer select-none hover:text-foreground"
@@ -204,9 +207,25 @@ export function ContactAdminClient() {
                       {item.prenom} {item.nom}
                     </TableCell>
                     <TableCell>
-                      <a href={`mailto:${item.email}`} className="text-primary hover:underline">
-                        {item.email}
-                      </a>
+                      {item.email ? (
+                        <a href={`mailto:${item.email}`} className="text-primary hover:underline">
+                          {item.email}
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">-</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {item.telephone ? (
+                        <a
+                          href={phoneHref(item.telephone)}
+                          className="text-primary hover:underline"
+                        >
+                          {item.telephone}
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">-</span>
+                      )}
                     </TableCell>
                     <TableCell className="max-w-xs truncate">{item.message}</TableCell>
                     <TableCell>{formatDateShort(item.created_at)}</TableCell>
@@ -260,12 +279,22 @@ export function ContactAdminClient() {
           </DialogHeader>
           {viewing && (
             <div className="space-y-4 py-4">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Email</p>
-                <a href={`mailto:${viewing.email}`} className="text-primary hover:underline">
-                  {viewing.email}
-                </a>
-              </div>
+              {viewing.email && (
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Email</p>
+                  <a href={`mailto:${viewing.email}`} className="text-primary hover:underline">
+                    {viewing.email}
+                  </a>
+                </div>
+              )}
+              {viewing.telephone && (
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Téléphone</p>
+                  <a href={phoneHref(viewing.telephone)} className="text-primary hover:underline">
+                    {viewing.telephone}
+                  </a>
+                </div>
+              )}
               <div>
                 <p className="text-sm font-medium text-muted-foreground">Date</p>
                 <p className="text-foreground">

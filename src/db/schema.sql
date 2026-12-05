@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS contact_submissions (
   prenom TEXT NOT NULL,
   email TEXT NOT NULL,
   message TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  telephone TEXT
 );
 
 CREATE TABLE IF NOT EXISTS users (

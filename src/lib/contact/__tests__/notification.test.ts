@@ -14,6 +14,7 @@ function contact(overrides: Partial<Parameters<typeof buildContactNotificationEm
     nom: "Dos Santos",
     prenom: "Emilie",
     email: "emilie@example.test",
+    telephone: "",
     message: "Bonjour,\r\nJe suis saxophoniste.\r\nÀ bientôt",
     receivedAt: RECEIVED_AT,
     ...overrides,
@@ -32,7 +33,15 @@ describe("copie e-mail du formulaire de contact (MJML)", () => {
   it("n'utilise que des emplacements connus, une seule fois chacun", () => {
     const placeholders = [...CONTACT_NOTIFICATION_HTML.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]);
     expect(placeholders.sort()).toEqual(
-      ["preheader", "receivedAt", "senderName", "senderEmail", "message", "replyHint"].sort()
+      [
+        "preheader",
+        "receivedAt",
+        "senderName",
+        "senderEmail",
+        "senderPhone",
+        "message",
+        "replyHint",
+      ].sort()
     );
   });
 });
@@ -75,6 +84,34 @@ describe("buildContactNotificationEmail", () => {
 
     expect(email.replyTo).toBeUndefined();
     expect(email.text).toContain("ne semble pas valide");
+  });
+
+  it("indique « non indiqué » pour le téléphone absent", () => {
+    const email = buildContactNotificationEmail(contact());
+
+    expect(email.text).toContain("Téléphone : non indiqué");
+    expect(email.html).toContain("non indiqué");
+  });
+
+  it("avec un téléphone seul : lien d'appel et invitation à rappeler", () => {
+    const email = buildContactNotificationEmail(
+      contact({ email: "", telephone: "+33 6 12 34 56 78" })
+    );
+
+    expect(email.replyTo).toBeUndefined();
+    expect(email.text).toContain("E-mail : non indiqué");
+    expect(email.text).toContain("Téléphone : +33 6 12 34 56 78");
+    expect(email.text).toContain(
+      "Pas d'adresse e-mail : pour répondre, appelez ou envoyez un SMS au +33 6 12 34 56 78."
+    );
+    expect(email.html).toContain('href="tel:+33612345678"');
+  });
+
+  it("n'injecte jamais de HTML par le numéro de téléphone", () => {
+    const email = buildContactNotificationEmail(contact({ telephone: '06"><script>x</script>' }));
+
+    expect(email.html).not.toContain("<script");
+    expect(email.html).toContain('href="tel:06"');
   });
 
   it("formate l'heure de réception à l'heure de Paris", () => {

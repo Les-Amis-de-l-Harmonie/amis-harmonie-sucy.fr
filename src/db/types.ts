@@ -81,7 +81,9 @@ export interface ContactSubmission {
   id: number;
   nom: string;
   prenom: string;
+  /** "" quand le visiteur n'a donné que son téléphone (au moins l'un des deux est renseigné). */
   email: string;
+  telephone: string | null;
   message: string;
   created_at: string;
 }

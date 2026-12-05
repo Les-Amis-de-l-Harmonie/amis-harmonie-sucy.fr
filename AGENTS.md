@@ -305,7 +305,10 @@ Sole exception to that setting, decided on 05/12/2026: the copy of each contact-
 that `/api/contact` sends to `contact@amis-harmonie-sucy.fr` (`src/lib/contact/notification.ts`)
 is **always on** and has no setting. It only goes to the association, with reply-to set to the
 sender when their address is valid. A failed copy is logged and never fails the submission (the
-message is already saved in `contact_submissions`).
+message is already saved in `contact_submissions`). The form asks for an e-mail **or** a phone
+(at least one, both validated server-side; rules and messages shared with the page in
+`src/lib/contact/fields.ts`). `contact_submissions.email` is still `NOT NULL`, so a phone-only
+message stores `email = ''` and `telephone` (migration 0021) is `NULL` when not given.
 
 **Presence answering is in beta** (decision of 21/11/2026): only the accounts in
 `PRESENCE_BETA_TESTERS` (`src/lib/presence-beta.ts`) may answer presences or give parental
@@ -400,8 +403,8 @@ for schema-altering SQL.**
 5. Update `src/db/types.ts`, and `src/db/schema.sql` if you touched structure
 
 Migrations are **append-only** — never edit one that has already been applied. Guard
-with `IF NOT EXISTS` / `IF EXISTS`. Current state: 20 migrations, latest
-`0020_add_event_musician_info.sql`.
+with `IF NOT EXISTS` / `IF EXISTS`. Current state: 21 migrations, latest
+`0021_add_contact_phone.sql`.
 
 > **`migrations/` is authoritative. `src/db/schema.sql` is a stale reference — do not
 > use it to confirm that a table or column exists.** See §6.
@@ -440,7 +443,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **85 test files on disk, 84 executed, 767 tests passing** —
+Current baseline: **87 test files on disk, 86 executed, 792 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 

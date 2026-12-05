@@ -1,16 +1,20 @@
 import { z } from "zod";
 import { CONTACT_NOTIFICATION_HTML } from "./emails/contact-notification-html";
+import { phoneHref } from "./fields";
 import type { SendEmailInput } from "@/lib/email";
 
 /** Adresse qui reçoit la copie de chaque message (décision du 05/12/2026 : toujours active). */
 export const CONTACT_NOTIFICATION_RECIPIENT = "contact@amis-harmonie-sucy.fr";
 
 const ADMIN_CONTACT_URL = "https://amis-harmonie-sucy.fr/admin/contact";
+const NOT_GIVEN = "non indiqué";
 
+/** email et telephone valent "" quand le visiteur ne les a pas donnés (au moins l'un des deux). */
 export interface ContactMessage {
   nom: string;
   prenom: string;
   email: string;
+  telephone: string;
   message: string;
   receivedAt: Date;
 }
@@ -62,19 +66,28 @@ export function isValidReplyAddress(email: string): boolean {
   return z.string().email().safeParse(email).success;
 }
 
+function replyHintFor(replyTo: string | undefined, email: string, phone: string): string {
+  if (replyTo) {
+    return `Pour répondre, utilisez simplement « Répondre » : la réponse partira directement à ${replyTo}.`;
+  }
+  const reason = email ? "L'adresse e-mail indiquée ne semble pas valide" : "Pas d'adresse e-mail";
+  return phone
+    ? `${reason} : pour répondre, appelez ou envoyez un SMS au ${phone}.`
+    : `${reason} : « Répondre » ne joindra pas cette personne.`;
+}
+
 /**
  * Copie d'un message du formulaire de contact pour l'association. « Répondre » écrit
- * directement à l'expéditeur quand son adresse est valide.
+ * directement à l'expéditeur quand son adresse est valide ; sinon, l'e-mail invite à appeler.
  */
 export function buildContactNotificationEmail(contact: ContactMessage): SendEmailInput {
   const senderName = singleLine(`${contact.prenom} ${contact.nom}`) || "Expéditeur inconnu";
   const senderEmail = singleLine(contact.email);
+  const senderPhone = singleLine(contact.telephone);
   const message = contact.message.replace(/\r\n?/g, "\n").trim();
   const receivedAt = formatReceivedAt(contact.receivedAt);
   const replyTo = isValidReplyAddress(senderEmail) ? senderEmail : undefined;
-  const replyHint = replyTo
-    ? `Pour répondre, utilisez simplement « Répondre » : la réponse partira directement à ${replyTo}.`
-    : "L'adresse indiquée ne semble pas valide : « Répondre » ne joindra pas cette personne.";
+  const replyHint = replyHintFor(replyTo, senderEmail, senderPhone);
 
   const subject = truncate(`Formulaire de contact : ${senderName}`, 120);
   const preheader = truncate(singleLine(message), 120);
@@ -82,7 +95,8 @@ export function buildContactNotificationEmail(contact: ContactMessage): SendEmai
   const text = `Nouveau message reçu par le formulaire de contact le ${receivedAt}.
 
 De : ${senderName}
-E-mail : ${senderEmail}
+E-mail : ${senderEmail || NOT_GIVEN}
+Téléphone : ${senderPhone || NOT_GIVEN}
 
 Message :
 ${message}
@@ -95,7 +109,10 @@ Tous les messages : ${ADMIN_CONTACT_URL}`;
     preheader: escapeHtml(preheader),
     receivedAt: escapeHtml(receivedAt),
     senderName: escapeHtml(senderName),
-    senderEmail: escapeHtml(senderEmail),
+    senderEmail: escapeHtml(senderEmail || NOT_GIVEN),
+    senderPhone: senderPhone
+      ? `<a href="${phoneHref(senderPhone)}" style="color: #40518d">${escapeHtml(senderPhone)}</a>`
+      : NOT_GIVEN,
     message: escapeHtml(message).replaceAll("\n", "<br />"),
     replyHint: escapeHtml(replyHint),
   });
