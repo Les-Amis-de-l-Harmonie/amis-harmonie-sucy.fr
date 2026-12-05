@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 
-import { logger } from "@/lib/logger";
+import { buildContactNotificationEmail } from "@/lib/contact/notification";
+import { sendEmail } from "@/lib/email";
+import { logger, getRequestLogContext } from "@/lib/logger";
 export async function handleContactSubmission(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -22,6 +24,18 @@ export async function handleContactSubmission(request: Request): Promise<Respons
     )
       .bind(nom, prenom, email, message)
       .run();
+
+    // Le message est déjà enregistré : un échec de la copie e-mail ne doit pas le faire échouer.
+    const copy = await sendEmail(
+      buildContactNotificationEmail({ nom, prenom, email, message, receivedAt: new Date() })
+    );
+    if (!copy.ok) {
+      logger.error(
+        "Copie e-mail du message de contact non envoyée",
+        new Error(copy.error),
+        getRequestLogContext(request)
+      );
+    }
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,

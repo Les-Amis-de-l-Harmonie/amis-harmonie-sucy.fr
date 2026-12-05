@@ -301,6 +301,12 @@ before calling Resend. Locally, trigger the cron with
 Each reminder lists the triggering dates and, below, every other upcoming unanswered date
 (listed only, never claimed).
 
+Sole exception to that setting, decided on 05/12/2026: the copy of each contact-form message
+that `/api/contact` sends to `contact@amis-harmonie-sucy.fr` (`src/lib/contact/notification.ts`)
+is **always on** and has no setting. It only goes to the association, with reply-to set to the
+sender when their address is valid. A failed copy is logged and never fails the submission (the
+message is already saved in `contact_submissions`).
+
 **Presence answering is in beta** (decision of 21/11/2026): only the accounts in
 `PRESENCE_BETA_TESTERS` (`src/lib/presence-beta.ts`) may answer presences or give parental
 authorizations on the site; everyone else gets a notice pointing to the Google Sheet
@@ -311,8 +317,8 @@ reminder e-mails must not be switched to « Activé ». To open to everyone: set
 `PRESENCE_BETA_ENABLED = false` and deploy.
 
 HTML e-mails are MJML templates (`src/lib/free-events/emails/*.mjml`,
-`src/lib/notifications/emails/*.mjml`) compiled by `npm run emails:build` into committed
-`*-html.ts` modules (the Worker cannot run mjml; a test checks they are in sync). Fill the
+`src/lib/notifications/emails/*.mjml`, `src/lib/contact/emails/*.mjml`) compiled by
+`npm run emails:build` into committed `*-html.ts` modules (the Worker cannot run mjml; a test checks they are in sync). Fill the
 `{{placeholders}}` with escaped values only. Never run Prettier on `.mjml` (it rewrites
 `{{x}}` into `{{ x }}`); generated modules and `.mjml` are in `.prettierignore`. E-mail images
 are absolute `https://amis-harmonie-sucy.fr/images/emails/...` URLs; PNGs there must be
@@ -434,7 +440,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **83 test files on disk, 82 executed, 756 tests passing** —
+Current baseline: **85 test files on disk, 84 executed, 767 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 
