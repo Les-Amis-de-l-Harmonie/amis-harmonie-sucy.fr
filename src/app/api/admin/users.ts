@@ -12,10 +12,7 @@ import { checkAdminAuth } from "@/app/api/admin-crud";
 
 import { logger } from "@/lib/logger";
 import { resolvePrimaryFromRows, validateHarmonieInstruments } from "@/lib/instruments";
-import {
-  EFFECTIVE_IMAGE_CONSENT_SQL,
-  IMAGE_CONSENT_MANAGED_SQL,
-} from "@/lib/image-consent";
+import { EFFECTIVE_IMAGE_CONSENT_SQL, IMAGE_CONSENT_MANAGED_SQL } from "@/lib/image-consent";
 interface UserInstrument {
   instrument_name: string;
   start_date?: string | null;
@@ -70,6 +67,8 @@ export interface UserWithProfile {
   guardian_names?: string | null;
   children_names?: string | null;
   last_login?: string | null;
+  /** Dernière invitation envoyée depuis l'admin (notification_log), en UTC SQLite. */
+  last_invited_at?: string | null;
   created_at?: string;
   /** `true` creates a managed account with a generated internal address; never provide that address. */
   noEmail?: boolean;
@@ -83,6 +82,8 @@ const userProfileSelect = `
   SELECT u.id,
          CASE WHEN u.kind = 'managed' THEN NULL ELSE u.email END AS email,
          u.role, u.kind, u.is_active, u.last_login, u.created_at,
+         (SELECT MAX(nl.sent_at) FROM notification_log nl
+          WHERE nl.kind = 'invitation' AND nl.recipient_user_id = u.id AND nl.status = 'sent') AS last_invited_at,
          (SELECT GROUP_CONCAT(NULLIF(TRIM(COALESCE(gp.first_name, '') || ' ' || COALESCE(gp.last_name, '')), ''), ', ')
           FROM guardian_links gl JOIN users gu ON gu.id = gl.guardian_user_id
           LEFT JOIN musician_profiles gp ON gp.user_id = gu.id WHERE gl.child_user_id = u.id) AS guardian_names,

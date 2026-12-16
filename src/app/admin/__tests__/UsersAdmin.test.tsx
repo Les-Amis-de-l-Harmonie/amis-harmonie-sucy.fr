@@ -364,4 +364,94 @@ describe("UsersAdminClient", () => {
       });
     });
   });
+
+  describe("invitation à l'espace musicien", () => {
+    it("propose l'invitation aux comptes avec e-mail, jamais au compte géré", async () => {
+      mockApi();
+      render(<UsersAdminClient currentUserRole="ADMIN" currentUserEmail="admin@example.com" />);
+      await screen.findByText("Tom Petit");
+
+      expect(
+        within(row("Léa Dupont")).getByRole("button", { name: /^Inviter Léa Dupont/ })
+      ).toBeTruthy();
+      expect(
+        within(row("Marie Dupont")).getByRole("button", { name: /^Inviter Marie Dupont/ })
+      ).toBeTruthy();
+      expect(within(row("Tom Petit")).queryByRole("button", { name: /^Inviter/ })).toBeNull();
+    });
+
+    it("demande confirmation, envoie l'invitation puis l'annonce", async () => {
+      const user = userEvent.setup();
+      const calls = mockApi();
+      render(<UsersAdminClient currentUserRole="ADMIN" currentUserEmail="admin@example.com" />);
+      await screen.findByText("Tom Petit");
+
+      await user.click(within(row("Paul Durand")).getByRole("button", { name: /^Inviter/ }));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("paul@example.com")).toBeTruthy();
+      expect(calls.some((call) => call.url === "/api/admin/invitations")).toBe(false);
+
+      await user.click(within(dialog).getByRole("button", { name: /Envoyer l'invitation/ }));
+
+      await waitFor(() =>
+        expect(calls.find((call) => call.url === "/api/admin/invitations")).toMatchObject({
+          method: "POST",
+          body: { userId: 4 },
+        })
+      );
+      expect(
+        await screen.findByText("Invitation envoyée à Paul Durand (paul@example.com).")
+      ).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("affiche le refus du serveur dans la fenêtre", async () => {
+      const user = userEvent.setup();
+      mockApi();
+      const baseFetch = vi.mocked(fetch).getMockImplementation();
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        if (String(input) === "/api/admin/invitations") {
+          return jsonResponse({ error: "Une invitation vient d'être envoyée à ce compte." }, 429);
+        }
+        if (!baseFetch) throw new Error("fetch non simulé");
+        return baseFetch(input, init);
+      });
+      render(<UsersAdminClient currentUserRole="ADMIN" currentUserEmail="admin@example.com" />);
+      await screen.findByText("Tom Petit");
+
+      await user.click(within(row("Léa Dupont")).getByRole("button", { name: /^Inviter/ }));
+      const dialog = await screen.findByRole("dialog");
+      await user.click(within(dialog).getByRole("button", { name: /Envoyer l'invitation/ }));
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Une invitation vient d'être envoyée à ce compte."
+      );
+    });
+
+    it("se lance aussi depuis la fiche, avec la date de la dernière invitation", async () => {
+      const user = userEvent.setup();
+      const calls = mockApi();
+      const baseFetch = vi.mocked(fetch).getMockImplementation();
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        if (String(input) === "/api/admin/users" && (init?.method ?? "GET") === "GET") {
+          calls.push({ url: "/api/admin/users", method: "GET", body: undefined });
+          return jsonResponse(
+            users.map((u) => (u.id === 1 ? { ...u, last_invited_at: "2026-12-01 09:30:00" } : u))
+          );
+        }
+        if (!baseFetch) throw new Error("fetch non simulé");
+        return baseFetch(input, init);
+      });
+      render(<UsersAdminClient currentUserRole="ADMIN" currentUserEmail="admin@example.com" />);
+      await screen.findByText("Tom Petit");
+
+      await user.click(within(row("Léa Dupont")).getByRole("button", { name: /Voir la fiche/ }));
+      const block = await screen.findByTestId("invitation-block");
+      expect(block).toHaveTextContent("Invitation envoyée le 01/12/2026");
+      await user.click(within(block).getByRole("button", { name: /Renvoyer une invitation/ }));
+
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("Inviter à l'espace musicien")).toBeTruthy();
+    });
+  });
 });

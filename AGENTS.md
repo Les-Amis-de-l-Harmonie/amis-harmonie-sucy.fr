@@ -310,6 +310,15 @@ message is already saved in `contact_submissions`). The form asks for an e-mail 
 `src/lib/contact/fields.ts`). `contact_submissions.email` is still `NOT NULL`, so a phone-only
 message stores `email = ''` and `telephone` (migration 0021) is `NULL` when not given.
 
+Invitations (16/12/2026) are **manual** sends, so they need no setting: in `/admin/users` any
+admin can send a musician or guardian account (active, with an e-mail; never `managed` or an
+admin) an invitation to the musician portal, from the row's envelope icon or the user sheet,
+after a confirmation dialog. `POST /api/admin/invitations` (`src/app/api/admin/invitations.ts`)
+creates a single-use login link valid 7 days (`createLoginLink` in `src/app/api/auth.ts`,
+`INVITATION_VALIDITY_DAYS` in `src/lib/invitations/constants.ts`) and logs the send in
+`notification_log` with `kind = 'invitation'` (one per account per 2-minute slot; a failed send
+deletes the log row and burns the link). The users API exposes `last_invited_at` from that log.
+
 **Presence answering is in beta** (decision of 21/11/2026): only the accounts in
 `PRESENCE_BETA_TESTERS` (`src/lib/presence-beta.ts`) may answer presences or give parental
 authorizations on the site; everyone else gets a notice pointing to the Google Sheet
@@ -320,7 +329,8 @@ reminder e-mails must not be switched to « Activé ». To open to everyone: set
 `PRESENCE_BETA_ENABLED = false` and deploy.
 
 HTML e-mails are MJML templates (`src/lib/free-events/emails/*.mjml`,
-`src/lib/notifications/emails/*.mjml`, `src/lib/contact/emails/*.mjml`) compiled by
+`src/lib/notifications/emails/*.mjml`, `src/lib/contact/emails/*.mjml`,
+`src/lib/invitations/emails/*.mjml`) compiled by
 `npm run emails:build` into committed `*-html.ts` modules (the Worker cannot run mjml; a test checks they are in sync). Fill the
 `{{placeholders}}` with escaped values only. Never run Prettier on `.mjml` (it rewrites
 `{{x}}` into `{{ x }}`); generated modules and `.mjml` are in `.prettierignore`. E-mail images
@@ -443,7 +453,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **87 test files on disk, 86 executed, 792 tests passing** —
+Current baseline: **89 test files on disk, 88 executed, 818 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 

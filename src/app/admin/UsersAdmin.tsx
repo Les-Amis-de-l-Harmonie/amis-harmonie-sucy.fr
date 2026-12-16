@@ -44,6 +44,7 @@ import {
   Star,
   UserRoundCog,
   X,
+  Mail,
 } from "lucide-react";
 import { AvatarUploader } from "@/app/components/shared/AvatarUploader";
 import { InstrumentEditor } from "@/app/components/shared/InstrumentEditor";
@@ -55,10 +56,12 @@ import { compareInstruments, resolveDeclaredPrimaryInstrument } from "@/lib/inst
 import { cn } from "@/lib/utils";
 import { AccountTypePicker } from "./AccountTypePicker";
 import { ImageConsentBadge, ManagedImageConsentNote } from "./ImageConsentManaged";
+import { InviteUserDialog } from "./InviteUserDialog";
 import { ManagedAccountNotice } from "./ManagedAccountNotice";
 import { UserGuardianLinks, type LinkedNames } from "./UserGuardianLinks";
 import {
   buildUsersCsv,
+  canReceiveInvitation,
   formatParisDateTime,
   getAccountKind,
   getFullName,
@@ -98,6 +101,7 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
   const [viewDialogOpen, setViewDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Partial<UserWithProfile> | null>(null);
   const [viewing, setViewing] = useState<Partial<UserWithProfile> | null>(null);
+  const [inviting, setInviting] = useState<Partial<UserWithProfile> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -778,6 +782,17 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
                       {user.last_login ? formatParisDateTime(user.last_login) : "-"}
                     </TableCell>
                     <TableCell className="sticky right-0 bg-card text-right whitespace-nowrap shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]">
+                      {canReceiveInvitation(user) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setInviting(user)}
+                          title="Envoyer une invitation à l'espace musicien"
+                          aria-label={`Inviter ${getDisplayName(user) ?? user.email ?? "ce compte"} à l'espace musicien`}
+                        >
+                          <Mail className="w-4 h-4" />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
@@ -1559,6 +1574,38 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
                 </div>
               )}
 
+              {canReceiveInvitation(viewing) && (
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3"
+                  data-testid="invitation-block"
+                >
+                  <div className="text-sm">
+                    <p className="font-medium text-foreground">Espace musicien</p>
+                    <p className="text-muted-foreground">
+                      {viewing.last_login
+                        ? `Dernière connexion le ${formatParisDateTime(viewing.last_login)}`
+                        : "Aucune connexion pour l'instant"}
+                    </p>
+                    {viewing.last_invited_at && (
+                      <p className="text-muted-foreground">
+                        Invitation envoyée le {formatParisDateTime(viewing.last_invited_at)}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setViewDialogOpen(false);
+                      setInviting(viewing);
+                    }}
+                  >
+                    <Mail className="w-4 h-4 mr-2" aria-hidden="true" />
+                    {viewing.last_invited_at ? "Renvoyer une invitation" : "Envoyer une invitation"}
+                  </Button>
+                </div>
+              )}
+
               {viewing.id && (
                 <UserGuardianLinks
                   user={viewing}
@@ -1800,6 +1847,16 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <InviteUserDialog
+        user={inviting}
+        onClose={() => setInviting(null)}
+        onSent={(message) => {
+          setInviting(null);
+          setNotice(message);
+          void fetchData();
+        }}
+      />
     </div>
   );
 }

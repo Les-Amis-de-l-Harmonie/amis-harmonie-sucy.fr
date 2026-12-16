@@ -39,6 +39,7 @@ import { handleIdeasApi } from "@/app/api/admin/ideas";
 import { handleGalleryApi } from "@/app/api/admin/gallery";
 import { handleUsersApi } from "@/app/api/admin/users";
 import { handleGuardiansApi } from "@/app/api/admin/guardians";
+import { handleInvitationsApi } from "@/app/api/admin/invitations";
 import { handleGuestbookApi } from "@/app/api/admin/guestbook";
 import { handleContactApi } from "@/app/api/admin/contact";
 import { handlePublicationsApi } from "@/app/api/admin/publications";
@@ -239,6 +240,9 @@ const app = defineApp([
   route("/api/admin/contact", ({ request }: { request: Request }) => handleContactApi(request)),
   route("/api/admin/users", ({ request }: { request: Request }) => handleUsersApi(request)),
   route("/api/admin/guardians", ({ request }: { request: Request }) => handleGuardiansApi(request)),
+  route("/api/admin/invitations", ({ request }: { request: Request }) =>
+    handleInvitationsApi(request)
+  ),
   route("/api/admin/reservations", ({ request }: { request: Request }) =>
     handleReservationsAdminApi(request)
   ),

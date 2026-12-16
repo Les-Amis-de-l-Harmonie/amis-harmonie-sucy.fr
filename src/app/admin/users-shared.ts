@@ -18,6 +18,8 @@ export interface UserWithProfile {
   children_names?: string | null;
   is_active?: number;
   last_login?: string | null;
+  /** Dernière invitation à l'espace musicien envoyée depuis l'admin. */
+  last_invited_at?: string | null;
   created_at?: string;
   first_name?: string | null;
   last_name?: string | null;
@@ -54,6 +56,22 @@ export function getAccountKind(user: Pick<UserWithProfile, "kind" | "noEmail">):
 /** Les responsables légaux ne sont pas des musiciens : pas d'adhésion, de profil ni de droit à l'image. */
 export function isMusicianAccount(user: Pick<UserWithProfile, "role" | "kind" | "noEmail">) {
   return user.role === "MUSICIAN" && getAccountKind(user) !== "guardian";
+}
+
+/**
+ * Comptes qui peuvent recevoir une invitation à l'espace musicien : musiciens et responsables
+ * actifs avec une adresse e-mail. Le serveur applique la même règle (api/admin/invitations.ts).
+ */
+export function canReceiveInvitation(
+  user: Partial<Pick<UserWithProfile, "id" | "role" | "kind" | "is_active" | "email">>
+): boolean {
+  return (
+    user.id !== undefined &&
+    user.role === "MUSICIAN" &&
+    user.kind !== "managed" &&
+    user.is_active !== 0 &&
+    !!user.email
+  );
 }
 
 export function getFullName(user: Pick<UserWithProfile, "first_name" | "last_name">): string {

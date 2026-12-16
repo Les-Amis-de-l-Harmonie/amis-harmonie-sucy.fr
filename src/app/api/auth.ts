@@ -37,6 +37,24 @@ function getVerifyPath(context: LoginContext): string {
   return context === "admin" ? "/admin/verify" : "/musician/verify";
 }
 
+/**
+ * Crée un jeton de connexion à usage unique (table auth_tokens) et renvoie le lien qui
+ * l'utilise. 15 minutes pour un lien demandé par l'utilisateur, plus long pour une invitation.
+ */
+export async function createLoginLink(
+  email: string,
+  context: LoginContext,
+  origin: string,
+  validityMs: number
+): Promise<{ url: string; token: string }> {
+  const token = generateToken();
+  const expiresAt = new Date(Date.now() + validityMs).toISOString();
+  await env.DB.prepare("INSERT INTO auth_tokens (token, email, expires_at) VALUES (?, ?, ?)")
+    .bind(token, email, expiresAt)
+    .run();
+  return { url: `${origin}${getVerifyPath(context)}?token=${token}`, token };
+}
+
 function getCookieName(context: LoginContext): string {
   return context === "admin" ? "admin_session" : "musician_session";
 }
@@ -122,16 +140,12 @@ export async function handleMagicLinkRequest(
       );
     }
 
-    const token = generateToken();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-
-    await env.DB.prepare("INSERT INTO auth_tokens (token, email, expires_at) VALUES (?, ?, ?)")
-      .bind(token, email, expiresAt)
-      .run();
-
-    const baseUrl = new URL(request.url).origin;
-    const verifyPath = getVerifyPath(context);
-    const magicLink = `${baseUrl}${verifyPath}?token=${token}`;
+    const { url: magicLink } = await createLoginLink(
+      email,
+      context,
+      new URL(request.url).origin,
+      15 * 60 * 1000
+    );
 
     const contextLabel = context === "admin" ? "l'administration" : "l'espace musicien";
     const emailResponse = await fetch("https://api.resend.com/emails", {

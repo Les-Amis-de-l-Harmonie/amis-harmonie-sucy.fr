@@ -15,6 +15,7 @@ const emailsDirs = [
   path.join(root, "src/lib/free-events/emails"),
   path.join(root, "src/lib/notifications/emails"),
   path.join(root, "src/lib/contact/emails"),
+  path.join(root, "src/lib/invitations/emails"),
 ];
 
 const HEADER =

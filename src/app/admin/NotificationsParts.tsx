@@ -252,7 +252,9 @@ export function LogTable({ log }: { log: NotificationLogItem[] }) {
                 </td>
                 <td className="px-3 py-2 break-all">{entry.recipientEmail}</td>
                 <td className="px-3 py-2">
-                  {entry.eventTitle ?? "—"}
+                  {entry.kind === "invitation"
+                    ? "Invitation à l'espace musicien"
+                    : (entry.eventTitle ?? "—")}
                   {entry.stage !== null && (
                     <span className="block text-xs text-muted-foreground">
                       {stageLabel([], entry.stage)}
