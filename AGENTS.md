@@ -319,6 +319,18 @@ creates a single-use login link valid 7 days (`createLoginLink` in `src/app/api/
 `notification_log` with `kind = 'invitation'` (one per account per 2-minute slot; a failed send
 deletes the log row and burns the link). The users API exposes `last_invited_at` from that log.
 
+Account deletion (16/12/2026) is **super-admin only**, from the user sheet (« Supprimer le
+compte »), after a dialog that lists what will be erased and requires typing `SUPPRIMER`.
+`/api/admin/user-deletion?id=X` (`src/app/api/admin/user-deletion.ts`): `GET` returns the impact
+(counts, linked accounts, managed children left without any guardian), `DELETE` removes the
+account. Never your own account, never the last `SUPER_ADMIN`. Every table pointing to
+`users(id)` is `ON DELETE CASCADE` (or `SET NULL`) and D1 enforces foreign keys, so one
+`DELETE FROM users` erases profile, presences, ideas, links, sessions… (`auth_tokens`, keyed by
+e-mail, and the R2 avatar are removed explicitly). Columns without a foreign key
+(`notification_log`, `event_presences.updated_by`, `event_authorizations.guardian_user_id` /
+`recorded_by`) keep the old id and render without a name. A new table referencing `users` must
+declare `ON DELETE CASCADE` or `SET NULL`, or deletion will fail on the foreign key.
+
 **Presence answering is open to everyone** since 16/12/2026 (decision of Maxime): the site is
 the only source of truth. The Google Sheet « Planning/Présence » was emptied and now only points
 to the musician portal; never sync presences with it again. The former beta switch is still in
@@ -452,7 +464,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **89 test files on disk, 88 executed, 817 tests passing** —
+Current baseline: **90 test files on disk, 89 executed, 834 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 

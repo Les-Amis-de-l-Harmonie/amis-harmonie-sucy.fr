@@ -365,6 +365,124 @@ describe("UsersAdminClient", () => {
     });
   });
 
+  describe("suppression définitive", () => {
+    const impact = {
+      name: "Marie Dupont",
+      email: "marie@example.com",
+      role: "MUSICIAN",
+      kind: "guardian",
+      presences: 0,
+      ideas: 2,
+      authorizations: 0,
+      insuredInstruments: 0,
+      guardians: [],
+      children: [
+        { name: "Léa Dupont", orphaned: false },
+        { name: "Tom Petit", orphaned: true },
+      ],
+    };
+
+    function mockDeletionApi() {
+      const calls = mockApi();
+      const baseFetch = vi.mocked(fetch).getMockImplementation();
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url = String(input);
+        if (url.startsWith("/api/admin/user-deletion")) {
+          const method = init?.method ?? "GET";
+          calls.push({ url, method, body: undefined });
+          return method === "DELETE" ? jsonResponse({ success: true }) : jsonResponse(impact);
+        }
+        if (!baseFetch) throw new Error("fetch non simulé");
+        return baseFetch(input, init);
+      });
+      return calls;
+    }
+
+    async function openSheet(name: string) {
+      const user = userEvent.setup();
+      await screen.findByText("Tom Petit");
+      await user.click(within(row(name)).getByRole("button", { name: /Voir la fiche/ }));
+      return user;
+    }
+
+    it("n'est proposée qu'aux super-administrateurs, jamais sur son propre compte", async () => {
+      mockDeletionApi();
+      const { unmount } = render(
+        <UsersAdminClient currentUserRole="ADMIN" currentUserEmail="admin@example.com" />
+      );
+      await openSheet("Marie Dupont");
+      expect(screen.queryByRole("button", { name: /Supprimer le compte/ })).toBeNull();
+      unmount();
+
+      render(
+        <UsersAdminClient currentUserRole="SUPER_ADMIN" currentUserEmail="marie@example.com" />
+      );
+      await openSheet("Marie Dupont");
+      expect(screen.queryByRole("button", { name: /Supprimer le compte/ })).toBeNull();
+    });
+
+    it("montre ce qui sera effacé et exige de taper SUPPRIMER avant d'agir", async () => {
+      const calls = mockDeletionApi();
+      render(
+        <UsersAdminClient currentUserRole="SUPER_ADMIN" currentUserEmail="root@example.com" />
+      );
+      const user = await openSheet("Marie Dupont");
+      await user.click(screen.getByRole("button", { name: /Supprimer le compte/ }));
+
+      const dialog = await screen.findByRole("dialog");
+      const list = await within(dialog).findByTestId("deletion-impact");
+      expect(list).toHaveTextContent("2 idées de la boîte à idées");
+      expect(list).toHaveTextContent("le lien avec Léa Dupont, Tom Petit");
+      expect(within(dialog).getByTestId("deletion-orphans")).toHaveTextContent(
+        "Tom Petit n'a pas d'e-mail et n'aura plus aucun responsable"
+      );
+
+      const confirm = within(dialog).getByRole("button", { name: /Supprimer définitivement/ });
+      expect(confirm).toHaveProperty("disabled", true);
+      await user.type(within(dialog).getByLabelText(/Pour confirmer/), "supprimer");
+      expect(confirm).toHaveProperty("disabled", false);
+      expect(calls.some((call) => call.method === "DELETE")).toBe(false);
+
+      await user.click(confirm);
+      await waitFor(() =>
+        expect(calls.find((call) => call.method === "DELETE")?.url).toBe(
+          "/api/admin/user-deletion?id=2"
+        )
+      );
+      expect(
+        await screen.findByText("Le compte de Marie Dupont a été supprimé définitivement.")
+      ).toBeTruthy();
+    });
+
+    it("affiche le refus du serveur sans fermer la fenêtre", async () => {
+      mockDeletionApi();
+      const baseFetch = vi.mocked(fetch).getMockImplementation();
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        if (String(input).startsWith("/api/admin/user-deletion") && init?.method === "DELETE") {
+          return jsonResponse(
+            { error: "Impossible de supprimer le dernier super-administrateur." },
+            400
+          );
+        }
+        if (!baseFetch) throw new Error("fetch non simulé");
+        return baseFetch(input, init);
+      });
+      render(
+        <UsersAdminClient currentUserRole="SUPER_ADMIN" currentUserEmail="root@example.com" />
+      );
+      const user = await openSheet("Marie Dupont");
+      await user.click(screen.getByRole("button", { name: /Supprimer le compte/ }));
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByTestId("deletion-impact");
+      await user.type(within(dialog).getByLabelText(/Pour confirmer/), "SUPPRIMER");
+      await user.click(within(dialog).getByRole("button", { name: /Supprimer définitivement/ }));
+
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Impossible de supprimer le dernier super-administrateur."
+      );
+    });
+  });
+
   describe("invitation à l'espace musicien", () => {
     it("propose l'invitation aux comptes avec e-mail, jamais au compte géré", async () => {
       mockApi();

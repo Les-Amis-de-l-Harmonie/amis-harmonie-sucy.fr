@@ -45,6 +45,7 @@ import {
   UserRoundCog,
   X,
   Mail,
+  Trash2,
 } from "lucide-react";
 import { AvatarUploader } from "@/app/components/shared/AvatarUploader";
 import { InstrumentEditor } from "@/app/components/shared/InstrumentEditor";
@@ -55,6 +56,7 @@ import { Pagination } from "@/app/components/ui/pagination";
 import { compareInstruments, resolveDeclaredPrimaryInstrument } from "@/lib/instruments";
 import { cn } from "@/lib/utils";
 import { AccountTypePicker } from "./AccountTypePicker";
+import { DeleteUserDialog } from "./DeleteUserDialog";
 import { ImageConsentBadge, ManagedImageConsentNote } from "./ImageConsentManaged";
 import { InviteUserDialog } from "./InviteUserDialog";
 import { ManagedAccountNotice } from "./ManagedAccountNotice";
@@ -102,6 +104,7 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
   const [editing, setEditing] = useState<Partial<UserWithProfile> | null>(null);
   const [viewing, setViewing] = useState<Partial<UserWithProfile> | null>(null);
   const [inviting, setInviting] = useState<Partial<UserWithProfile> | null>(null);
+  const [deleting, setDeleting] = useState<Partial<UserWithProfile> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -1840,13 +1843,41 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
               )}
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:justify-between">
+            {isCurrentUserSuperAdmin &&
+            viewing?.id !== undefined &&
+            viewing.email !== currentUserEmail ? (
+              <Button
+                variant="ghost"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={() => {
+                  setViewDialogOpen(false);
+                  setDeleting(viewing);
+                }}
+              >
+                <Trash2 className="w-4 h-4 mr-2" aria-hidden="true" />
+                Supprimer le compte
+              </Button>
+            ) : (
+              <span />
+            )}
             <Button variant="outline" onClick={() => setViewDialogOpen(false)}>
               Fermer
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DeleteUserDialog
+        user={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={(message) => {
+          setDeleting(null);
+          setViewing(null);
+          setNotice(message);
+          void fetchData();
+        }}
+      />
 
       <InviteUserDialog
         user={inviting}
