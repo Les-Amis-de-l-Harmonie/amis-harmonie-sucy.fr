@@ -133,9 +133,7 @@ function createFakeDb(): FakeDb {
           }
           if (sql.includes("FROM event_presences ep") && sql.includes("WHERE ep.event_id")) {
             return (
-              db.ownPresence
-                ? { eventId: 12, ...db.ownPresence, ...db.ownAuthor }
-                : null
+              db.ownPresence ? { eventId: 12, ...db.ownPresence, ...db.ownAuthor } : null
             ) as T;
           }
           return null;
@@ -151,7 +149,14 @@ function createFakeDb(): FakeDb {
             const eventIds = JSON.parse(String(call.binds[1])) as number[];
             const results = eventIds.flatMap((eventId) => {
               if (eventId !== 12 || db.ownPresence === null) return [];
-              return [{ eventId, ...db.ownPresence, updatedAt: db.ownPresence.updated_at, ...db.ownAuthor }];
+              return [
+                {
+                  eventId,
+                  ...db.ownPresence,
+                  updatedAt: db.ownPresence.updated_at,
+                  ...db.ownAuthor,
+                },
+              ];
             });
             return { results } as { results: T[] };
           }
@@ -307,16 +312,16 @@ describe("handleMusicianPresenceApi", () => {
       "date",
       "time",
       "location",
-        "address",
-        "response_deadline",
-        "dress_code",
-        "call_time",
-        "musician_notes",
-        "response",
-        "roster",
-        "counts",
-        "authorization",
-      ]);
+      "address",
+      "response_deadline",
+      "dress_code",
+      "call_time",
+      "musician_notes",
+      "response",
+      "roster",
+      "counts",
+      "authorization",
+    ]);
     expect(event.authorization).toBeNull();
     expect(event).toMatchObject({
       dress_code: "Tenue de cérémonie",
@@ -362,7 +367,7 @@ describe("handleMusicianPresenceApi", () => {
     expect(MUSICIAN_PRESENCE_MEMBER_QUERY).toContain("AND u.role = 'MUSICIAN'");
   });
 
-  it("indique le verrou bêta dans la réponse quand le compte n'est pas testeur", async () => {
+  it("ne verrouille plus les réponses d'un compte hors bêta (ouverture du 16/12/2026)", async () => {
     vi.mocked(resolveMusicianIdentity).mockResolvedValueOnce({
       actor: { ...caller, email: "musicien@example.fr" },
       effective: caller,
@@ -382,7 +387,7 @@ describe("handleMusicianPresenceApi", () => {
       }>;
     };
 
-    expect(body.presenceBeta).toEqual({ locked: true, sheetUrl: PRESENCE_SHEET_URL });
+    expect(body.presenceBeta.locked).toBe(false);
     expect(body.events[0]).toMatchObject({
       dress_code: "Tenue de cérémonie",
       call_time: "10H30",
@@ -645,8 +650,7 @@ describe("handleMusicianPresenceApi", () => {
     expect(insert?.binds[3]).toBe("Après répétition");
   });
 
-  it("refuse une réponse hors bêta sans écrire en base", async () => {
-    const originalPresence = fakeDb.ownPresence ? { ...fakeDb.ownPresence } : null;
+  it("enregistre la réponse d'un compte qui n'était pas testeur de la bêta", async () => {
     vi.mocked(resolveMusicianIdentity).mockResolvedValueOnce({
       actor: { ...caller, email: "musicien@example.fr" },
       effective: caller,
@@ -661,13 +665,10 @@ describe("handleMusicianPresenceApi", () => {
       })
     );
 
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({
-      error: "Les réponses de présence se font pour l'instant dans le fichier des présences.",
-      sheetUrl: PRESENCE_SHEET_URL,
-    });
-    expect(fakeDb.ownPresence).toEqual(originalPresence);
-    expect(fakeDb.calls).toHaveLength(0);
+    expect(response.status).toBe(200);
+    expect(fakeDb.calls.some((call) => call.sql.includes("INSERT INTO event_presences"))).toBe(
+      true
+    );
   });
 
   it("efface une réponse avec un statut nul de façon idempotente", async () => {
@@ -719,26 +720,6 @@ describe("handleMusicianPresenceApi", () => {
     expect(response.status).toBe(200);
     expect(upsert?.binds).toEqual([12, 8, "present", "Réponse du parent", 7]);
     expect(upsert?.sql).toContain("updated_by");
-  });
-
-  it("verrouille aussi la réponse d'un enfant quand le parent n'est pas testeur", async () => {
-    const child = { ...caller, id: 8, kind: "managed" as const };
-    vi.mocked(resolveMusicianIdentity).mockResolvedValueOnce({
-      actor: { ...caller, email: "parent@example.fr" },
-      effective: child,
-      delegated: true,
-      profiles: [],
-    });
-
-    const response = await handleMusicianPresenceApi(
-      new Request("https://test.local/api/musician/presence", {
-        method: "POST",
-        body: JSON.stringify({ eventId: 12, status: "present" }),
-      })
-    );
-
-    expect(response.status).toBe(403);
-    expect(fakeDb.calls).toHaveLength(0);
   });
 
   it("refuse une réponse pour un musicien non éligible", async () => {

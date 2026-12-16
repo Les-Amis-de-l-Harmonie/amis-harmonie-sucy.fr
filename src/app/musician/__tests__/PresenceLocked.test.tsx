@@ -142,12 +142,12 @@ describe("Réponses de présence fermées (bêta)", () => {
       expectSheetLink(screen.getByRole("link", { name: SHEET_BUTTON }));
     });
 
-    it("compte testeur : page inchangée, avec un badge Bêta et sans message de blocage", async () => {
+    it("compte autorisé : page normale, sans badge Bêta depuis l'ouverture à tous", async () => {
       mockEvents([createEvent()]);
       render(withSession({ profiles: [SELF] }, <MusicianDisponibilites />));
 
       expect(await screen.findByRole("heading", { name: "Mes prestations" })).toBeInTheDocument();
-      expect(screen.getByText("Bêta")).toBeInTheDocument();
+      expect(screen.queryByText("Bêta")).not.toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: TITLE })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: SHEET_BUTTON })).not.toBeInTheDocument();
     });

@@ -319,14 +319,13 @@ creates a single-use login link valid 7 days (`createLoginLink` in `src/app/api/
 `notification_log` with `kind = 'invitation'` (one per account per 2-minute slot; a failed send
 deletes the log row and burns the link). The users API exposes `last_invited_at` from that log.
 
-**Presence answering is in beta** (decision of 21/11/2026): only the accounts in
-`PRESENCE_BETA_TESTERS` (`src/lib/presence-beta.ts`) may answer presences or give parental
-authorizations on the site; everyone else gets a notice pointing to the Google Sheet
-(`PRESENCE_SHEET_URL`). Enforced server-side on the actor (POST → 403) and in the portal via
-`useMusicianSession().presenceLocked`. Admin pages are unaffected. While the beta lasts the
-Sheet is the source of truth and presences are synced to the site by hand, so presence
-reminder e-mails must not be switched to « Activé ». To open to everyone: set
-`PRESENCE_BETA_ENABLED = false` and deploy.
+**Presence answering is open to everyone** since 16/12/2026 (decision of Maxime): the site is
+the only source of truth. The Google Sheet « Planning/Présence » was emptied and now only points
+to the musician portal; never sync presences with it again. The former beta switch is still in
+`src/lib/presence-beta.ts`: `PRESENCE_BETA_ENABLED = false`. Setting it back to `true` would
+again limit answers and parental authorizations to `PRESENCE_BETA_TESTERS` (server: POST → 403
+on the actor; portal: `useMusicianSession().presenceLocked`). Presence reminder e-mails stay
+governed by `notification_settings` (`off` until the president switches them on).
 
 HTML e-mails are MJML templates (`src/lib/free-events/emails/*.mjml`,
 `src/lib/notifications/emails/*.mjml`, `src/lib/contact/emails/*.mjml`,
@@ -453,7 +452,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **89 test files on disk, 88 executed, 818 tests passing** —
+Current baseline: **89 test files on disk, 88 executed, 817 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 

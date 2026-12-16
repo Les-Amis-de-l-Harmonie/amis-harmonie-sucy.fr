@@ -1,12 +1,12 @@
 /**
- * Les réponses de présence en ligne sont en bêta (décision de Maxime, 21/11/2026) :
- * seuls les testeurs ci-dessous peuvent répondre sur le site. Tous les autres
- * musiciens voient un message qui les renvoie vers le fichier des présences.
+ * Les réponses de présence en ligne ont été en bêta du 21/11 au 16/12/2026 : seuls les
+ * testeurs ci-dessous pouvaient répondre sur le site, les autres étaient renvoyés vers le
+ * fichier des présences. Depuis le 16/12/2026 (décision de Maxime), tout le monde répond
+ * dans l'espace musicien et le fichier ne sert plus.
  *
- * Pour ouvrir la fonctionnalité à tous : mettre PRESENCE_BETA_ENABLED à false
- * (le serveur et l'espace musicien suivent), puis déployer.
+ * Remettre PRESENCE_BETA_ENABLED à true réactiverait la restriction (serveur et espace musicien).
  */
-export const PRESENCE_BETA_ENABLED = true;
+export const PRESENCE_BETA_ENABLED = false;
 
 /** Adresses de connexion (compte musicien) autorisées à répondre sur le site. */
 export const PRESENCE_BETA_TESTERS: readonly string[] = ["leducmaxime@gmail.com"];

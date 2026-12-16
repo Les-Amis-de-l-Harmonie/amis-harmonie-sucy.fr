@@ -63,7 +63,8 @@ beforeEach(() => {
   const migrations = readdirSync("migrations")
     .filter((name) => /^\d{4}_.+\.sql$/.test(name))
     .sort();
-  for (const migration of migrations) database.exec(readFileSync(`migrations/${migration}`, "utf8"));
+  for (const migration of migrations)
+    database.exec(readFileSync(`migrations/${migration}`, "utf8"));
   Object.assign(env, { DB: createD1Database(database) });
 
   const addUser = (email: string, kind: string, firstName: string): number => {
@@ -84,13 +85,19 @@ beforeEach(() => {
   child = musician(childId, "managed", "child@example.test", "Léa");
   otherChild = musician(otherChildId, "member", "other-child@example.test", "Théo");
   database
-    .prepare("INSERT INTO guardian_links (guardian_user_id, child_user_id, relation) VALUES (?, ?, ?)")
+    .prepare(
+      "INSERT INTO guardian_links (guardian_user_id, child_user_id, relation) VALUES (?, ?, ?)"
+    )
     .run(parentId, childId, "mère");
   database
-    .prepare("INSERT INTO guardian_links (guardian_user_id, child_user_id, relation) VALUES (?, ?, ?)")
+    .prepare(
+      "INSERT INTO guardian_links (guardian_user_id, child_user_id, relation) VALUES (?, ?, ?)"
+    )
     .run(secondParentId, childId, "père");
   database
-    .prepare("INSERT INTO guardian_links (guardian_user_id, child_user_id, relation) VALUES (?, ?, ?)")
+    .prepare(
+      "INSERT INTO guardian_links (guardian_user_id, child_user_id, relation) VALUES (?, ?, ?)"
+    )
     .run(parentId, otherChildId, "mère");
   const event = database
     .prepare(
@@ -149,7 +156,9 @@ describe("autorisations parentales du portail", () => {
     });
     expect(
       database
-        .prepare("SELECT child_user_id, guardian_user_id, recorded_by, details_snapshot FROM event_authorizations")
+        .prepare(
+          "SELECT child_user_id, guardian_user_id, recorded_by, details_snapshot FROM event_authorizations"
+        )
         .get()
     ).toEqual({
       child_user_id: child.id,
@@ -184,7 +193,9 @@ describe("autorisations parentales du portail", () => {
       paper: true,
     });
     expect(
-      database.prepare("SELECT count(*) AS count FROM event_authorizations WHERE child_user_id = ?").get(otherChild.id)
+      database
+        .prepare("SELECT count(*) AS count FROM event_authorizations WHERE child_user_id = ?")
+        .get(otherChild.id)
     ).toEqual({ count: 0 });
 
     database
@@ -209,24 +220,18 @@ describe("autorisations parentales du portail", () => {
     });
   });
 
-  it("refuse une autorisation parentale hors bêta sans créer de ligne", async () => {
+  it("accepte l'autorisation d'un parent qui n'était pas testeur de la bêta", async () => {
     useIdentity(true, child, { ...parent, email: "parent@example.test" });
 
-    const response = await handleMusicianAuthorizationsApi(
-      request({ eventId, authorize: true })
-    );
+    const response = await handleMusicianAuthorizationsApi(request({ eventId, authorize: true }));
 
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({
-      error: "Les réponses de présence se font pour l'instant dans le fichier des présences.",
-      sheetUrl: PRESENCE_SHEET_URL,
+    expect(response.status).toBe(200);
+    expect(database.prepare("SELECT count(*) AS count FROM event_authorizations").get()).toEqual({
+      count: 1,
     });
-    expect(
-      database.prepare("SELECT count(*) AS count FROM event_authorizations").get()
-    ).toEqual({ count: 0 });
   });
 
-  it("ajoute le verrou bêta dans la réponse de lecture pour un compte non testeur", async () => {
+  it("ne verrouille plus la lecture pour un compte hors bêta (ouverture du 16/12/2026)", async () => {
     useIdentity(true, child, { ...parent, email: "parent@example.test" });
 
     const response = await handleMusicianPresenceApi(
@@ -236,7 +241,7 @@ describe("autorisations parentales du portail", () => {
       presenceBeta: { locked: boolean; sheetUrl: string };
     };
 
-    expect(body.presenceBeta).toEqual({ locked: true, sheetUrl: PRESENCE_SHEET_URL });
+    expect(body.presenceBeta.locked).toBe(false);
   });
 
   it("refuse l'adolescent hors délégation et une prestation passée", async () => {
