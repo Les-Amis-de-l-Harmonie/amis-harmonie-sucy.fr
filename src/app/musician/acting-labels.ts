@@ -53,6 +53,11 @@ export interface ActingLabels {
   insuranceSaved: string;
   insuranceTitle: string;
   insuranceSaveButton: string;
+  /** Verrou de l'espace tant que le profil n'est pas complet (navigation et page profil). */
+  profileGateNav: string;
+  profileGateTitle: string;
+  profileGateText: string;
+  profileUnlocked: string;
   myIdeasTab: string;
   myIdeasHeading: string;
   publicWallIntro: string;
@@ -83,6 +88,10 @@ export interface ActingLabels {
     completeProfile: string;
     seeMembership: string;
     insuranceAfterMembership: string;
+    /** Adhésion et assurance sont facultatives : un mot sur ce qu'elles apportent. */
+    membershipPitch: string;
+    insurancePitch: string;
+    optionalIntro: string;
     manageInstruments: string;
     allAnswersUpToDate: string;
     seePrestations: string;
@@ -161,10 +170,16 @@ export function getActingLabels(
       clearCommentWarning: "Votre commentaire sera aussi supprimé.",
       editComment: "Modifier mon commentaire",
       commentSentWithAnswer: "Envoyé avec votre réponse",
-      insuranceIntro: "Enregistrez vos instruments pour bénéficier de l'assurance de l'association",
+      insuranceIntro:
+        "Déclarez vos instruments si vous souhaitez qu'ils soient couverts par l'assurance de l'association.",
       insuranceSaved: "Vos instruments assurés ont été enregistrés.",
       insuranceTitle: "Mes instruments assurés",
       insuranceSaveButton: "Enregistrer mes instruments",
+      profileGateNav: "Complétez votre profil pour débloquer les autres rubriques.",
+      profileGateTitle: "Bienvenue dans votre espace musicien !",
+      profileGateText:
+        "Pour accéder à toutes les rubriques (prestations, boîte à idées, trombinoscope…), commencez par compléter votre profil, puis enregistrez-le.",
+      profileUnlocked: "Votre profil est complet : tout votre espace est maintenant accessible.",
       myIdeasTab: "Mes idées",
       myIdeasHeading: "Mes idées soumises",
       publicWallIntro:
@@ -203,7 +218,12 @@ export function getActingLabels(
         editProfile: "Modifier mon profil",
         completeProfile: "Compléter mon profil",
         seeMembership: "Voir mon adhésion",
-        insuranceAfterMembership: "À déclarer après votre adhésion",
+        insuranceAfterMembership:
+          "Possible une fois adhérent : vos instruments couverts par l'association",
+        membershipPitch: "Elle soutient l'association et vous permet d'assurer vos instruments.",
+        insurancePitch: "Vos instruments peuvent être couverts par l'association.",
+        optionalIntro:
+          "Pour soutenir l'association et protéger vos instruments, si vous le souhaitez.",
         manageInstruments: "Gérer mes instruments",
         allAnswersUpToDate: "Toutes vos réponses sont à jour",
         seePrestations: "Voir mes prestations",
@@ -255,10 +275,14 @@ export function getActingLabels(
     clearCommentWarning: `Le commentaire pour ${subject} sera aussi supprimé.`,
     editComment: `Modifier le commentaire pour ${subject}`,
     commentSentWithAnswer: "Envoyé avec la réponse",
-    insuranceIntro: `Enregistrez les instruments de ${subject} pour bénéficier de l'assurance de l'association`,
+    insuranceIntro: `Déclarez les instruments de ${subject} si vous souhaitez qu'ils soient couverts par l'assurance de l'association.`,
     insuranceSaved: `Les instruments assurés de ${subject} ont été enregistrés.`,
     insuranceTitle: `Instruments assurés de ${subject}`,
     insuranceSaveButton: "Enregistrer les instruments",
+    profileGateNav: `Complétez le profil de ${subject} pour débloquer les autres rubriques.`,
+    profileGateTitle: `Bienvenue dans l'espace de ${subject} !`,
+    profileGateText: `Pour accéder à toutes les rubriques de ${subject} (prestations, boîte à idées, trombinoscope…), commencez par compléter son profil, puis enregistrez-le.`,
+    profileUnlocked: `Le profil de ${subject} est complet : tout son espace est maintenant accessible.`,
     myIdeasTab: `Idées de ${subject}`,
     myIdeasHeading: `Idées soumises par ${subject}`,
     publicWallIntro: "Les idées partagées par les musiciens de l'harmonie.",
@@ -294,7 +318,10 @@ export function getActingLabels(
       editProfile: "Modifier le profil",
       completeProfile: "Compléter le profil",
       seeMembership: "Voir l'adhésion",
-      insuranceAfterMembership: "À déclarer après son adhésion",
+      insuranceAfterMembership: `Possible une fois adhérent : les instruments de ${subject} couverts par l'association`,
+      membershipPitch: `Elle soutient l'association et permet d'assurer les instruments de ${subject}.`,
+      insurancePitch: `Les instruments de ${subject} peuvent être couverts par l'association.`,
+      optionalIntro: `Pour soutenir l'association et protéger les instruments de ${subject}, si vous le souhaitez.`,
       manageInstruments: "Gérer les instruments",
       allAnswersUpToDate: `Toutes les réponses de ${subject} sont à jour`,
       seePrestations: "Voir les prestations",

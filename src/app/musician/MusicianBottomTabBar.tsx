@@ -1,7 +1,13 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MUSICIAN_TAB_ITEMS } from "@/app/musician/musician-nav-items";
+import {
+  isNavItemLocked,
+  LOCKED_NAV_HINT,
+  MUSICIAN_TAB_ITEMS,
+} from "@/app/musician/musician-nav-items";
+import { useMusicianSession } from "@/app/musician/MusicianSession";
 import { isMusicianPathActive } from "@/app/musician/isMusicianPathActive";
 import { MusicianMoreSheet } from "@/app/musician/MusicianMoreSheet";
 import {
@@ -33,6 +39,7 @@ export function MusicianBottomTabBar({
   lastName,
   avatar,
 }: MusicianBottomTabBarProps) {
+  const { profileComplete } = useMusicianSession();
   return (
     // Barre collée au bord bas de l'écran, pleine largeur : elle ne recouvre
     // jamais le contenu (MusicianLayout réserve sa hauteur). La zone de sécurité
@@ -46,6 +53,26 @@ export function MusicianBottomTabBar({
       <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
         {MUSICIAN_TAB_ITEMS.map((item) => {
           const active = isMusicianPathActive(pathname, item.href);
+          if (isNavItemLocked(item, profileComplete)) {
+            return (
+              <span
+                key={item.href}
+                aria-disabled="true"
+                title={LOCKED_NAV_HINT}
+                className={cn(MUSICIAN_TAB_CLASSNAME, "relative cursor-not-allowed opacity-55")}
+              >
+                <item.icon className="h-[22px] w-[22px]" aria-hidden="true" />
+                <Lock
+                  className="absolute right-[calc(50%-1.25rem)] top-1.5 h-3 w-3"
+                  aria-hidden="true"
+                />
+                <span className="tracking-tight">
+                  {item.tabLabel ?? item.label}
+                  <span className="sr-only"> (verrouillé)</span>
+                </span>
+              </span>
+            );
+          }
           return (
             <a
               key={item.href}

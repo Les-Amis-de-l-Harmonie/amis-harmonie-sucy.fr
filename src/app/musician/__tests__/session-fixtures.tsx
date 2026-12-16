@@ -54,6 +54,8 @@ interface SessionOptions {
   actor?: MusicianProfileOption;
   /** Réponses de présence fermées pour ce compte (bêta) : `canAnswerPresence` à faux. */
   presenceLocked?: boolean;
+  /** Profil affiché incomplet : l'espace est verrouillé sauf « Mon profil ». */
+  profileIncomplete?: boolean;
 }
 
 export function withSession(
@@ -63,6 +65,7 @@ export function withSession(
     delegated = false,
     actor = profiles[0],
     presenceLocked = false,
+    profileIncomplete = false,
   }: SessionOptions,
   children: ReactNode
 ) {
@@ -72,6 +75,7 @@ export function withSession(
       actor={actorOf(actor, !presenceLocked)}
       delegated={delegated}
       profiles={profiles}
+      profileComplete={!profileIncomplete}
     >
       {children}
     </MusicianSessionProvider>

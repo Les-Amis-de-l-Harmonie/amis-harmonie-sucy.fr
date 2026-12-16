@@ -29,6 +29,19 @@ export interface MusicianNavItem {
   inTabBar: boolean;
   /** `true` : la destination quitte la coquille du portail et s'ouvre dans un nouvel onglet. */
   external?: boolean;
+  /** Démarche facultative (adhésion, assurance) : signalée par une mention « Facultatif ». */
+  optional?: boolean;
+}
+
+/** Seule page ouverte tant que le profil affiché n'est pas complet. */
+export const MUSICIAN_PROFILE_HREF = "/musician/profile";
+
+/** Texte d'aide d'une rubrique verrouillée (infobulle et lecteurs d'écran). */
+export const LOCKED_NAV_HINT = "Complétez le profil pour débloquer cette rubrique";
+
+/** Verrou de l'espace : tout sauf « Mon profil » tant que le profil n'est pas complet. */
+export function isNavItemLocked(item: MusicianNavItem, profileComplete: boolean): boolean {
+  return !profileComplete && item.href !== MUSICIAN_PROFILE_HREF;
 }
 
 /**
@@ -76,9 +89,22 @@ export const MUSICIAN_NAV_ITEMS: MusicianNavItem[] = [
     icon: Lightbulb,
     inTabBar: true,
   },
-  { href: "/musician/assurance", label: "Assurance", icon: Shield, inTabBar: false },
+  {
+    href: "/musician/assurance",
+    label: "Assurance",
+    icon: Shield,
+    inTabBar: false,
+    optional: true,
+  },
   { href: "/musician/trombinoscope", label: "Trombinoscope", icon: Users, inTabBar: false },
-  { href: "/adhesion", label: "Adhésion", icon: CreditCard, inTabBar: false, external: true },
+  {
+    href: "/adhesion",
+    label: "Adhésion",
+    icon: CreditCard,
+    inTabBar: false,
+    external: true,
+    optional: true,
+  },
   {
     href: "https://drive.google.com/drive/folders/1pUqqJonhyugZCuT3SrWrpNTQ_NFI0BAz?usp=drive_link",
     label: "Partitions",

@@ -18,6 +18,8 @@ interface MusicianLayoutProps {
   actor: MusicianActorSummary;
   delegated: boolean;
   profiles: MusicianProfileOption[];
+  /** Profil affiché complet : sinon tout est verrouillé sauf « Mon profil » (calculé par le serveur). */
+  profileComplete: boolean;
 }
 
 /**
@@ -45,6 +47,7 @@ export function MusicianLayout({
   actor,
   delegated,
   profiles,
+  profileComplete,
 }: MusicianLayoutProps) {
   return (
     <MusicianSessionProvider
@@ -52,6 +55,7 @@ export function MusicianLayout({
       actor={actor}
       delegated={delegated}
       profiles={profiles}
+      profileComplete={profileComplete}
     >
       <div className="min-h-screen bg-background lg:flex">
         <MusicianSidebar

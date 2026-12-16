@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, Save } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Loader2, Lock, Save } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -18,6 +18,7 @@ import {
   validateField,
   validateProfile,
   getSectionCompletion,
+  isMusicianProfileComplete,
   type ProfileWithInstruments,
   type ProfileFieldError,
 } from "./profile-validation";
@@ -55,18 +56,24 @@ function calculateAge(dateOfBirth: string | null | undefined): number | null {
  */
 function MusicianProfileContent() {
   const labels = useActingLabels();
-  const { delegated } = useMusicianSession();
+  const { delegated, profileComplete, setProfileComplete } = useMusicianSession();
   const [profile, setProfile] = useState<ProfileWithInstruments>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [message, setMessage] = useState<{
+    type: "success" | "error";
+    text: string;
+    /** Cet enregistrement vient de déverrouiller l'espace : proposer d'y aller. */
+    unlocked?: boolean;
+  } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // N'affiche la liste d'erreurs qu'après une tentative d'enregistrement — pas
   // avant, pour ne pas accueillir un profil vide avec un mur de messages.
   const [submitAttempted, setSubmitAttempted] = useState(false);
 
-  const fetchProfile = useCallback(async () => {
+  /** Renvoie la complétude enregistrée (verrou de l'espace), `null` si le chargement échoue. */
+  const fetchProfile = useCallback(async (): Promise<boolean | null> => {
     setLoading(true);
     setFetchError(null);
     try {
@@ -92,16 +99,21 @@ function MusicianProfileContent() {
         data.image_consent = data.imageConsentDetail.mine ?? undefined;
       }
       setProfile(data);
+      // Ce qui est enregistré (et non ce qui est en cours de saisie) décide du verrou.
+      const complete = isMusicianProfileComplete(data, delegated);
+      setProfileComplete(complete);
+      return complete;
     } catch (err) {
       console.error("Error fetching profile:", err);
       setFetchError(err instanceof Error ? err.message : "Une erreur inattendue est survenue.");
+      return null;
     } finally {
       setLoading(false);
     }
-  }, [delegated]);
+  }, [delegated, setProfileComplete]);
 
   useEffect(() => {
-    fetchProfile();
+    void fetchProfile();
   }, [fetchProfile]);
 
   const handleFieldChange = useCallback((field: string, value: string) => {
@@ -159,6 +171,7 @@ function MusicianProfileContent() {
     }
 
     setSaving(true);
+    const wasLocked = !profileComplete;
     try {
       const { imageConsentDetail: _imageConsentDetail, ...profileFields } = profile;
       const payload = {
@@ -181,13 +194,17 @@ function MusicianProfileContent() {
       const data = (await response.json()) as { success?: boolean; error?: string };
 
       if (response.ok && data.success) {
-        setMessage({ type: "success", text: "Profil enregistré avec succès." });
         setSubmitAttempted(false);
         // Décision D8 : plus de redirection vers /musician/ — l'ancien code
         // posait ce message puis naviguait dans le même tick, ce qui le
         // rendait invisible. On reste en place et on relit le profil pour
         // refléter ce que le serveur a réellement enregistré.
-        await fetchProfile();
+        const complete = await fetchProfile();
+        setMessage(
+          wasLocked && complete
+            ? { type: "success", text: labels.profileUnlocked, unlocked: true }
+            : { type: "success", text: "Profil enregistré avec succès." }
+        );
       } else {
         setMessage({ type: "error", text: data.error || "Erreur lors de l'enregistrement." });
       }
@@ -262,13 +279,42 @@ function MusicianProfileContent() {
         </div>
       </div>
 
+      {!profileComplete && !fetchError && (
+        <section
+          aria-labelledby="profile-gate-title"
+          data-testid="profile-gate"
+          className="flex gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4 sm:p-5"
+        >
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2
+              id="profile-gate-title"
+              className="font-heading text-base font-bold text-foreground"
+            >
+              {labels.profileGateTitle}
+            </h2>
+            <p className="text-sm text-foreground/80">{labels.profileGateText}</p>
+          </div>
+        </section>
+      )}
+
       {message?.type === "success" && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/10 p-4 text-sm text-success"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-success/30 bg-success/10 p-4 text-sm text-success"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {message.text}
+          <span className="flex flex-1 items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {message.text}
+          </span>
+          {message.unlocked && (
+            <Button asChild size="sm">
+              <a href="/musician/">
+                Aller à l&apos;accueil
+                <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
+              </a>
+            </Button>
+          )}
         </div>
       )}
       {message?.type === "error" && (

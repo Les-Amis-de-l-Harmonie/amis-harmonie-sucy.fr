@@ -331,6 +331,21 @@ e-mail, and the R2 avatar are removed explicitly). Columns without a foreign key
 `recorded_by`) keep the old id and render without a name. A new table referencing `users` must
 declare `ON DELETE CASCADE` or `SET NULL`, or deletion will fail on the foreign key.
 
+**Profile gate** (decision of 16/12/2026): until the displayed profile is complete, the whole
+musician portal is locked except « Mon profil ». The single rule is `isMusicianProfileComplete`
+(and `isGuardianCoordinatesComplete` for a guardian on « Moi »: first and last name) in
+`src/app/musician/profile-validation.ts`, the same validation the form enforces.
+`musicianAuthMiddleware` computes `profileComplete` server-side (`src/lib/musician-profile-gate.ts`);
+`musicianPageAuth` in `src/worker.tsx` redirects every other portal page to `/musician/profile`.
+**A new portal page must use `musicianPageAuth`**, not `musicianAuthMiddleware`. The navigation
+shows padlocks from `useMusicianSession().profileComplete`, which the profile page updates after
+loading or saving, so the portal unlocks without a reload. Only pages are gated, not the APIs.
+
+Membership (adhésion) and instrument insurance are **optional**: on the home journey they sit in
+a separate « Facultatif » group (neutral style, never counted in the progress nor required for
+« en ordre »), the nav items carry a « Facultatif » tag (`optional` in `musician-nav-items.ts`),
+and wording must stay inviting, never mandatory (insurance remains reserved to members).
+
 **Presence answering is open to everyone** since 16/12/2026 (decision of Maxime): the site is
 the only source of truth. The Google Sheet « Planning/Présence » was emptied and now only points
 to the musician portal; never sync presences with it again. The former beta switch is still in
@@ -464,7 +479,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **90 test files on disk, 89 executed, 834 tests passing** —
+Current baseline: **92 test files on disk, 91 executed, 849 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 

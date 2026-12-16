@@ -229,13 +229,13 @@ describe("Réponses de présence fermées (bêta)", () => {
       );
       expect(screen.queryByText("Prestations")).not.toBeInTheDocument();
       expect(screen.queryByText(/Répondre maintenant/)).not.toBeInTheDocument();
-      expect(screen.getByText(/étapes? sur 3 en ordre/)).toBeInTheDocument();
+      expect(screen.getByText(/étapes? sur 1 en ordre/)).toBeInTheDocument();
     });
 
-    it("compte testeur : le parcours garde ses quatre étapes", () => {
+    it("compte testeur : le parcours garde l'étape Prestations dans l'essentiel", () => {
       render(withSession({ profiles: [SELF] }, <JourneyModule {...journeyProps} />));
       expect(screen.getByText("Prestations")).toBeInTheDocument();
-      expect(screen.getByText(/étapes? sur 4 en ordre/)).toBeInTheDocument();
+      expect(screen.getByText(/étapes? sur 2 en ordre/)).toBeInTheDocument();
     });
   });
 });

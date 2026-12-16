@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Globe, LogOut, MoreHorizontal } from "lucide-react";
+import { ExternalLink, Globe, Lock, LogOut, MoreHorizontal } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -12,10 +12,15 @@ import {
 import { ThemeToggle } from "@/app/components/ThemeToggle";
 import { useActingLabels } from "@/app/musician/acting-labels";
 import { MusicianUserSummary } from "@/app/musician/MusicianUserSummary";
+import { useMusicianSession } from "@/app/musician/MusicianSession";
+import { OptionalTag } from "@/app/musician/MusicianSidebarNavItem";
 import {
   getNavItemLabel,
   isNavItemActive,
+  isNavItemLocked,
+  LOCKED_NAV_HINT,
   MUSICIAN_OVERFLOW_ITEMS,
+  type MusicianNavItem,
 } from "@/app/musician/musician-nav-items";
 import {
   MUSICIAN_TAB_ACTIVE_CLASSNAME,
@@ -49,6 +54,22 @@ export function MusicianMoreSheet({
 }: MusicianMoreSheetProps) {
   const [open, setOpen] = useState(false);
   const labels = useActingLabels();
+  const { profileComplete } = useMusicianSession();
+  const lockedRow = (item: MusicianNavItem) => (
+    <span
+      key={item.href}
+      aria-disabled="true"
+      title={LOCKED_NAV_HINT}
+      className="flex h-12 cursor-not-allowed items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground/60"
+    >
+      <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <span className="flex-1 truncate">
+        {getNavItemLabel(item, labels)}
+        <span className="sr-only"> (verrouillé : {LOCKED_NAV_HINT.toLowerCase()})</span>
+      </span>
+      <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    </span>
+  );
   const tabActive = MUSICIAN_OVERFLOW_ITEMS.some((item) => isNavItemActive(item, pathname));
   const internalOverflowItems = MUSICIAN_OVERFLOW_ITEMS.filter((item) => !item.external);
   const externalOverflowItems = MUSICIAN_OVERFLOW_ITEMS.filter((item) => item.external);
@@ -83,7 +104,14 @@ export function MusicianMoreSheet({
         </SheetHeader>
 
         <nav aria-label="Sections supplémentaires" className="space-y-1">
+          {!profileComplete && (
+            <p className="mb-2 flex gap-2 rounded-lg bg-primary/10 px-3 py-2.5 text-xs font-medium leading-5 text-foreground">
+              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              {labels.profileGateNav}
+            </p>
+          )}
           {internalOverflowItems.map((item) => {
+            if (isNavItemLocked(item, profileComplete)) return lockedRow(item);
             const active = isNavItemActive(item, pathname);
             return (
               <a
@@ -97,7 +125,8 @@ export function MusicianMoreSheet({
                 )}
               >
                 <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                {getNavItemLabel(item, labels)}
+                <span className="flex-1 truncate">{getNavItemLabel(item, labels)}</span>
+                {item.optional && <OptionalTag />}
               </a>
             );
           })}
@@ -108,23 +137,28 @@ export function MusicianMoreSheet({
             </p>
           )}
 
-          {externalOverflowItems.map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setOpen(false)}
-              className="flex h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/60"
-            >
-              <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className="flex-1 truncate">
-                {item.label}
-                <span className="sr-only"> (s'ouvre dans un nouvel onglet)</span>
-              </span>
-              <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
-            </a>
-          ))}
+          {externalOverflowItems.map((item) =>
+            isNavItemLocked(item, profileComplete) ? (
+              lockedRow(item)
+            ) : (
+              <a
+                key={item.href}
+                href={item.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setOpen(false)}
+                className="flex h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted/60"
+              >
+                <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span className="flex-1 truncate">
+                  {item.label}
+                  <span className="sr-only"> (s'ouvre dans un nouvel onglet)</span>
+                </span>
+                {item.optional && <OptionalTag />}
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+              </a>
+            )
+          )}
 
           <a
             href="/"

@@ -219,6 +219,40 @@ export function validateProfile(
 }
 
 /**
+ * Règle unique du verrou de l'espace musicien : tant qu'elle renvoie `false`, seule la page
+ * profil est accessible. Utilisée par le serveur (`src/lib/musician-profile-gate.ts`, avant de
+ * rendre une page) et par la page profil (pour débloquer la navigation dès l'enregistrement).
+ *
+ * Droit à l'image : on juge la valeur **effective** (`imageConsentDetail.effective` quand le
+ * détail est fourni). Un musicien relié à un responsable n'a pas à répondre lui-même ; un
+ * responsable qui agit pour l'enfant doit répondre seulement si personne ne l'a encore fait.
+ */
+export function isMusicianProfileComplete(
+  profile: ProfileWithInstruments,
+  delegated: boolean
+): boolean {
+  const detail = profile.imageConsentDetail;
+  const linked = detail?.linked === true;
+  const effective = detail ? detail.effective : (profile.image_consent ?? null);
+  const imageConsentLocked =
+    profile.imageConsentLocked === true || (linked && (!delegated || effective !== null));
+  const errors = validateProfile(
+    { ...profile, image_consent: effective ?? undefined },
+    {},
+    { imageConsentLocked }
+  );
+  return errors.length === 0;
+}
+
+/** Responsable légal sur son propre compte : seules ses coordonnées existent (prénom et nom). */
+export function isGuardianCoordinatesComplete(coordinates: {
+  first_name?: string | null;
+  last_name?: string | null;
+}): boolean {
+  return Boolean(coordinates.first_name?.trim() && coordinates.last_name?.trim());
+}
+
+/**
  * Une section est "complète" quand aucune erreur ne la cible. Cas
  * particulier : la photo n'est jamais validée par `validateProfile`
  * (aucun champ obligatoire) — sa complétion suit simplement la présence

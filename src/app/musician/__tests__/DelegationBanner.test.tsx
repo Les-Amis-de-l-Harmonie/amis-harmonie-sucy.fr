@@ -68,6 +68,7 @@ describe("Bandeau « Vous agissez pour »", () => {
     render(
       <MusicianLayout
         pathname="/musician/"
+        profileComplete
         firstName="Léa"
         lastName="Martin"
         userId={LEA.userId}
@@ -95,6 +96,7 @@ describe("Bandeau « Vous agissez pour »", () => {
     render(
       <MusicianLayout
         pathname="/musician/"
+        profileComplete
         firstName="Claire"
         lastName="Martin"
         userId={SELF.userId}

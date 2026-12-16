@@ -1,13 +1,15 @@
 "use client";
 
-import { Globe, LogOut } from "lucide-react";
+import { Globe, Lock, LogOut } from "lucide-react";
 import { ThemeToggle } from "@/app/components/ThemeToggle";
 import { MusicianUserSummary } from "@/app/musician/MusicianUserSummary";
 import { MusicianSidebarNavItem } from "@/app/musician/MusicianSidebarNavItem";
 import { useActingLabels } from "@/app/musician/acting-labels";
+import { useMusicianSession } from "@/app/musician/MusicianSession";
 import {
   getNavItemLabel,
   isNavItemActive,
+  isNavItemLocked,
   MUSICIAN_NAV_ITEMS,
 } from "@/app/musician/musician-nav-items";
 
@@ -34,6 +36,7 @@ interface MusicianSidebarProps {
  */
 export function MusicianSidebar({ pathname, firstName, lastName, avatar }: MusicianSidebarProps) {
   const labels = useActingLabels();
+  const { profileComplete } = useMusicianSession();
   const internalItems = MUSICIAN_NAV_ITEMS.filter((item) => !item.external);
   const externalItems = MUSICIAN_NAV_ITEMS.filter((item) => item.external);
 
@@ -50,6 +53,12 @@ export function MusicianSidebar({ pathname, firstName, lastName, avatar }: Music
         aria-label="Sections de l'espace musicien"
         className="flex-1 space-y-1 overflow-y-auto px-4 py-4"
       >
+        {!profileComplete && (
+          <p className="mb-3 flex gap-2 rounded-lg bg-primary/10 px-3 py-2.5 text-xs font-medium leading-5 text-foreground">
+            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+            {labels.profileGateNav}
+          </p>
+        )}
         {internalItems.map((item) => (
           <MusicianSidebarNavItem
             key={item.href}
@@ -58,6 +67,8 @@ export function MusicianSidebar({ pathname, firstName, lastName, avatar }: Music
             icon={item.icon}
             external={item.external}
             active={isNavItemActive(item, pathname)}
+            locked={isNavItemLocked(item, profileComplete)}
+            optional={item.optional}
           />
         ))}
 
@@ -75,6 +86,8 @@ export function MusicianSidebar({ pathname, firstName, lastName, avatar }: Music
             icon={item.icon}
             external={item.external}
             active={isNavItemActive(item, pathname)}
+            locked={isNavItemLocked(item, profileComplete)}
+            optional={item.optional}
           />
         ))}
       </nav>

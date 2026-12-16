@@ -12,6 +12,11 @@ export interface JourneyStep {
   detail: string;
   href: string;
   cta: string;
+  /**
+   * Démarche facultative (adhésion, assurance) : présentée à part, sans couleur d'alerte, et
+   * jamais comptée dans la progression ni exigée pour « Tout est en ordre ».
+   */
+  optional: boolean;
 }
 
 export interface ProfileCompletionSummary {
@@ -66,12 +71,9 @@ export function summarizeProfileCompletion(
 }
 
 /**
- * Construit le parcours de complétion à quatre étapes, dans l'ordre naturel
- * profil → adhésion → assurance → réponses de présence (voir le rapport de
- * Phase 2b). Aucune étape n'est bloquée par la précédente — cet ordre
- * n'est qu'un fil narratif, pas une porte : chaque `href` reste cliquable
- * quel que soit l'état des étapes qui la précèdent, contrairement à l'ancien
- * cadenas (purement cosmétique, voir `LockedCardOverlay` supprimé).
+ * Construit le parcours de l'accueil : d'abord l'essentiel (profil, réponses de présence), puis
+ * les démarches facultatives (adhésion, assurance des instruments), présentées comme telles
+ * (décision du 16/12/2026 : ni obligatoires ni découragées). Chaque `href` reste cliquable.
  */
 export function buildProfileJourney(
   profile: ProfileWithExtras | null,
@@ -98,26 +100,7 @@ export function buildProfileJourney(
       detail: `${completion.completedSections} section${completion.completedSections > 1 ? "s" : ""} sur ${completion.totalSections}`,
       href: profileHref,
       cta: completion.isComplete ? labels.editProfile : labels.completeProfile,
-    },
-    {
-      key: "adhesion",
-      title: "Adhésion",
-      status: isMember ? "done" : "todo",
-      detail: isMember ? "Adhérent 2026-2027" : "Non adhérent en 2026-2027",
-      href: "/adhesion",
-      cta: isMember ? labels.seeMembership : "Adhérer maintenant",
-    },
-    {
-      key: "assurance",
-      title: "Assurance",
-      status: isMember && insuranceComplete ? "done" : "todo",
-      detail: !isMember
-        ? labels.insuranceAfterMembership
-        : insuranceComplete
-          ? `${insuredCount} instrument${insuredCount > 1 ? "s" : ""} assuré${insuredCount > 1 ? "s" : ""}`
-          : "Aucun instrument déclaré",
-      href: "/musician/assurance",
-      cta: insuranceComplete ? labels.manageInstruments : "Déclarer un instrument",
+      optional: false,
     },
     {
       key: "presence",
@@ -134,6 +117,33 @@ export function buildProfileJourney(
             : labels.allAnswersUpToDate,
       href: "/musician/disponibilites",
       cta: hasPendingPresence ? "Répondre maintenant" : labels.seePrestations,
+      optional: false,
+    },
+    {
+      key: "adhesion",
+      title: "Adhésion",
+      status: isMember ? "done" : "todo",
+      detail: isMember ? "Adhérent 2026-2027" : labels.membershipPitch,
+      href: "/adhesion",
+      cta: isMember ? labels.seeMembership : "Adhérer pour 2026-2027",
+      optional: true,
+    },
+    {
+      key: "assurance",
+      title: "Assurance des instruments",
+      status: isMember && insuranceComplete ? "done" : "todo",
+      detail: !isMember
+        ? labels.insuranceAfterMembership
+        : insuranceComplete
+          ? `${insuredCount} instrument${insuredCount > 1 ? "s" : ""} assuré${insuredCount > 1 ? "s" : ""}`
+          : labels.insurancePitch,
+      href: "/musician/assurance",
+      cta: !isMember
+        ? "En savoir plus"
+        : insuranceComplete
+          ? labels.manageInstruments
+          : "Déclarer un instrument",
+      optional: true,
     },
   ];
 }

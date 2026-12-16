@@ -106,6 +106,7 @@ import { runScheduledTick } from "@/lib/notifications/scheduled";
 
 import { logger } from "@/lib/logger";
 import { canAnswerPresenceOnline } from "@/lib/presence-beta";
+import { isEffectiveProfileComplete } from "@/lib/musician-profile-gate";
 export type AppContext = {};
 
 async function adminAuthMiddleware({ request }: { request: Request }) {
@@ -126,7 +127,9 @@ async function musicianAuthMiddleware({ request }: { request: Request }) {
   }
   const effectiveProfile = identity.profiles.find((profile) => profile.userId === user.id);
   const actorProfile = identity.profiles.find((profile) => profile.isSelf);
+  const profileComplete = await isEffectiveProfileComplete(user, identity.delegated);
   return {
+    profileComplete,
     email: user.email,
     userId: user.id,
     firstName: effectiveProfile?.firstName || "",
@@ -143,6 +146,16 @@ async function musicianAuthMiddleware({ request }: { request: Request }) {
     delegated: identity.delegated,
     profiles: identity.profiles,
   };
+}
+
+/**
+ * Pages du portail autres que « Mon profil » : tant que le profil affiché n'est pas complet,
+ * on renvoie vers le profil (le verrou est aussi visible dans la navigation).
+ */
+async function musicianPageAuth({ request }: { request: Request }) {
+  const auth = await musicianAuthMiddleware({ request });
+  if (auth instanceof Response || auth.profileComplete) return auth;
+  return Response.redirect(new URL("/musician/profile", new URL(request.url).origin).toString());
 }
 
 const app = defineApp([
@@ -563,7 +576,7 @@ const app = defineApp([
     }),
 
     route("/musician/", async ({ request }: { request: Request }) => {
-      const auth = await musicianAuthMiddleware({ request });
+      const auth = await musicianPageAuth({ request });
       if (auth instanceof Response) return auth;
       const pathname = new URL(request.url).pathname;
       return (
@@ -576,6 +589,7 @@ const app = defineApp([
           actor={auth.actor}
           delegated={auth.delegated}
           profiles={auth.profiles}
+          profileComplete={auth.profileComplete}
         >
           <MusicianHomeClient
             userId={auth.userId}
@@ -600,6 +614,7 @@ const app = defineApp([
           actor={auth.actor}
           delegated={auth.delegated}
           profiles={auth.profiles}
+          profileComplete={auth.profileComplete}
         >
           <MusicianProfileClient userId={auth.userId} />
         </MusicianLayout>
@@ -607,7 +622,7 @@ const app = defineApp([
     }),
 
     route("/musician/idee", async ({ request }: { request: Request }) => {
-      const auth = await musicianAuthMiddleware({ request });
+      const auth = await musicianPageAuth({ request });
       if (auth instanceof Response) return auth;
       const pathname = new URL(request.url).pathname;
       return (
@@ -620,6 +635,7 @@ const app = defineApp([
           actor={auth.actor}
           delegated={auth.delegated}
           profiles={auth.profiles}
+          profileComplete={auth.profileComplete}
         >
           <MusicianIdeeClient />
         </MusicianLayout>
@@ -627,7 +643,7 @@ const app = defineApp([
     }),
 
     route("/musician/assurance", async ({ request }: { request: Request }) => {
-      const auth = await musicianAuthMiddleware({ request });
+      const auth = await musicianPageAuth({ request });
       if (auth instanceof Response) return auth;
       const pathname = new URL(request.url).pathname;
       return (
@@ -640,6 +656,7 @@ const app = defineApp([
           actor={auth.actor}
           delegated={auth.delegated}
           profiles={auth.profiles}
+          profileComplete={auth.profileComplete}
         >
           <MusicianAssuranceClient />
         </MusicianLayout>
@@ -647,7 +664,7 @@ const app = defineApp([
     }),
 
     route("/musician/trombinoscope", async ({ request }: { request: Request }) => {
-      const auth = await musicianAuthMiddleware({ request });
+      const auth = await musicianPageAuth({ request });
       if (auth instanceof Response) return auth;
       const pathname = new URL(request.url).pathname;
       return (
@@ -660,6 +677,7 @@ const app = defineApp([
           actor={auth.actor}
           delegated={auth.delegated}
           profiles={auth.profiles}
+          profileComplete={auth.profileComplete}
         >
           <MusicianTrombinoscopeClient />
         </MusicianLayout>
@@ -667,7 +685,7 @@ const app = defineApp([
     }),
 
     route("/musician/disponibilites", async ({ request }: { request: Request }) => {
-      const auth = await musicianAuthMiddleware({ request });
+      const auth = await musicianPageAuth({ request });
       if (auth instanceof Response) return auth;
       const pathname = new URL(request.url).pathname;
       return (
@@ -680,6 +698,7 @@ const app = defineApp([
           actor={auth.actor}
           delegated={auth.delegated}
           profiles={auth.profiles}
+          profileComplete={auth.profileComplete}
         >
           <MusicianDisponibilites />
         </MusicianLayout>

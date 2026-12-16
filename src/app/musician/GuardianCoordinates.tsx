@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2, Save } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Lock, Save } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import {
   Card,
@@ -14,7 +14,8 @@ import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { cn } from "@/lib/utils";
 import { ChooseMusicianState } from "./ChooseMusicianState";
-import { validateField } from "./profile-validation";
+import { useMusicianSession } from "./MusicianSession";
+import { isGuardianCoordinatesComplete, validateField } from "./profile-validation";
 
 interface GuardianProfileData {
   first_name: string | null;
@@ -38,6 +39,7 @@ const EMPTY_FORM: FormValues = { first_name: "", last_name: "", phone: "" };
  * informations sont celles du musicien, qu'on choisit plus bas.
  */
 export function GuardianCoordinates() {
+  const { profileComplete, setProfileComplete } = useMusicianSession();
   const [values, setValues] = useState<FormValues>(EMPTY_FORM);
   const [email, setEmail] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -59,13 +61,14 @@ export function GuardianCoordinates() {
         phone: data.phone ?? "",
       });
       setEmail(data.email);
+      setProfileComplete(isGuardianCoordinatesComplete(data));
     } catch (error) {
       console.error("Error fetching guardian profile:", error);
       setFetchError(error instanceof Error ? error.message : "Une erreur inattendue est survenue.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setProfileComplete]);
 
   useEffect(() => {
     void load();
@@ -98,7 +101,13 @@ export function GuardianCoordinates() {
       });
       const data = (await response.json()) as { success?: boolean; error?: string };
       if (response.ok && data.success) {
-        setMessage({ type: "success", text: "Vos coordonnées sont enregistrées." });
+        setMessage({
+          type: "success",
+          text: profileComplete
+            ? "Vos coordonnées sont enregistrées."
+            : "Vos coordonnées sont enregistrées : votre espace est maintenant accessible.",
+        });
+        setProfileComplete(true);
       } else {
         setMessage({ type: "error", text: data.error || "Erreur lors de l'enregistrement." });
       }
@@ -124,6 +133,19 @@ export function GuardianCoordinates() {
           Vos informations de responsable, pour que l&apos;association puisse vous joindre.
         </p>
       </div>
+
+      {!profileComplete && !loading && (
+        <section
+          data-testid="profile-gate"
+          className="flex gap-3 rounded-xl border border-primary/30 bg-primary/10 p-4 sm:p-5"
+        >
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <p className="text-sm text-foreground/80">
+            <strong className="text-foreground">Bienvenue !</strong> Indiquez au moins votre prénom
+            et votre nom, puis enregistrez : les autres rubriques de l&apos;espace se débloqueront.
+          </p>
+        </section>
+      )}
 
       {loading ? (
         <div className="flex items-center justify-center py-12">

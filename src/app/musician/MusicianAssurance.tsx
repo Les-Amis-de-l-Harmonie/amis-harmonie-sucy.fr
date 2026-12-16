@@ -14,6 +14,7 @@ import { Button } from "@/app/components/ui/button";
 import { Label } from "@/app/components/ui/label";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { cn } from "@/lib/utils";
+import { OptionalTag } from "@/app/musician/MusicianSidebarNavItem";
 import { useActingLabels } from "./acting-labels";
 import { Shield, Lock, Plus, Trash2, Loader2, RefreshCw } from "lucide-react";
 import type { InsuranceInstrument } from "@/db/types";
@@ -313,7 +314,10 @@ function MusicianAssuranceContent() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">Assurance instrument</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-3xl font-bold text-foreground">Assurance instrument</h1>
+          <OptionalTag />
+        </div>
         <p className="mt-1 text-muted-foreground">{labels.insuranceIntro}</p>
       </div>
 
@@ -353,7 +357,8 @@ function MusicianAssuranceContent() {
                   {labels.insuranceTitle}
                 </CardTitle>
                 <CardDescription>
-                  Vous pouvez enregistrer jusqu'à 2 instruments. Tous les champs sont obligatoires.
+                  Jusqu'à 2 instruments. Pour chaque instrument déclaré, tous les champs sont
+                  nécessaires à l'assurance.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
@@ -420,14 +425,15 @@ function MusicianAssuranceContent() {
                     id="insurance-locked-heading"
                     className="mt-3 font-heading text-lg font-bold text-foreground"
                   >
-                    Réservé aux adhérents
+                    Un avantage réservé aux adhérents
                   </h2>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    L'Assurance instrument est réservée uniquement aux adhérents de l'association
-                    Les Amis de l'Harmonie, nous vous invitons à renouveler/adhérer dès maintenant.
+                    L'assurance des instruments est proposée aux adhérents de l'association Les Amis
+                    de l'Harmonie. L'adhésion n'est pas obligatoire pour jouer à l'Harmonie : elle
+                    soutient nos projets et permet, si vous le souhaitez, d'assurer vos instruments.
                   </p>
                   <Button asChild size="lg" className="mt-5 w-full sm:w-auto">
-                    <a href="/adhesion">Adhésion</a>
+                    <a href="/adhesion">Découvrir l&apos;adhésion</a>
                   </Button>
                 </div>
               </div>

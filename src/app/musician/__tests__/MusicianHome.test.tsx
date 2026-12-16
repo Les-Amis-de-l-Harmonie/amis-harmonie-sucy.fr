@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Video } from "@/db/types";
 import type { Birthday, ProfileWithExtras } from "../musician-types";
@@ -210,7 +210,7 @@ describe("parcours de l'accueil musicien", () => {
     expect(screen.getByRole("link", { name: /Profil.*Compléter mon profil/i })).toBeInTheDocument();
   });
 
-  it("conserve l'état adhésion non renouvelée pour un profil complet", async () => {
+  it("présente l'adhésion et l'assurance comme facultatives, sans les compter", async () => {
     mockHomeFetch({
       profile: createProfile({ adhesion_2026_2027: 0 }),
       birthdays: [],
@@ -221,10 +221,25 @@ describe("parcours de l'accueil musicien", () => {
     });
     renderHome();
 
-    expect(await screen.findByText("Non adhérent en 2026-2027")).toBeInTheDocument();
-    expect(screen.getByText("À déclarer après votre adhésion")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Adhésion.*Adhérer maintenant/i })).toBeInTheDocument();
-    expect(screen.getByText("2 étapes sur 4 en ordre.")).toBeInTheDocument();
+    // L'essentiel (profil, prestations) est fait : l'adhésion manquante n'empêche pas
+    // « en ordre », elle reste proposée à part, avec ce qu'elle apporte.
+    expect(await screen.findByText("L'essentiel est en ordre")).toBeInTheDocument();
+    const optional = screen.getByRole("group", { name: "Facultatif" });
+    expect(
+      within(optional).getByText(
+        "Elle soutient l'association et vous permet d'assurer vos instruments."
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(optional).getByText(
+        "Possible une fois adhérent : vos instruments couverts par l'association"
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(optional).getByRole("link", { name: /Adhésion.*Adhérer pour 2026-2027/i })
+    ).toBeInTheDocument();
+    expect(within(optional).getAllByText("Facultatif")).toHaveLength(3);
+    expect(screen.queryByText(/étapes? sur/)).not.toBeInTheDocument();
   });
 
   it("garde le profil complet sans avatar dans les six sections obligatoires", async () => {
@@ -238,7 +253,8 @@ describe("parcours de l'accueil musicien", () => {
     });
     renderHome();
 
-    expect(await screen.findByText("6 sections sur 6")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /Voir le détail/ }));
+    expect(screen.getByText("6 sections sur 6")).toBeInTheDocument();
     const profileLink = screen.getByRole("link", { name: /Profil.*Modifier mon profil/i });
     expect(profileLink).toHaveAttribute("href", "/musician/profile");
   });

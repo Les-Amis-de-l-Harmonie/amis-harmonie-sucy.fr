@@ -107,6 +107,7 @@ describe("Textes à la troisième personne en délégation", () => {
     render(
       <MusicianLayout
         pathname="/musician/"
+        profileComplete
         firstName="Léa"
         lastName="Martin"
         userId={LEA.userId}

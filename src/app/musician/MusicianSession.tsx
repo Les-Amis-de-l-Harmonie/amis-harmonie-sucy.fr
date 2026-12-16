@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import type { MusicianActorSummary, MusicianProfileOption } from "@/app/api/auth";
 
 /**
@@ -26,6 +26,13 @@ export interface MusicianSession {
    * afficher le renvoi vers le fichier des présences au lieu des réponses.
    */
   presenceLocked: boolean;
+  /**
+   * Profil affiché complet. Sinon tout l'espace est verrouillé sauf « Mon profil » : le serveur
+   * redirige les autres pages, la navigation affiche des cadenas.
+   */
+  profileComplete: boolean;
+  /** La page profil le met à jour après un enregistrement, pour déverrouiller sans recharger. */
+  setProfileComplete: (complete: boolean) => void;
 }
 
 const MusicianSessionContext = createContext<MusicianSession | null>(null);
@@ -35,6 +42,8 @@ interface MusicianSessionProviderProps {
   actor: MusicianActorSummary;
   delegated: boolean;
   profiles: MusicianProfileOption[];
+  /** Valeur calculée par le serveur ; `true` par défaut (tests des composants isolés). */
+  profileComplete?: boolean;
   children: ReactNode;
 }
 
@@ -43,8 +52,10 @@ export function MusicianSessionProvider({
   actor,
   delegated,
   profiles,
+  profileComplete: initialProfileComplete = true,
   children,
 }: MusicianSessionProviderProps) {
+  const [profileComplete, setProfileComplete] = useState(initialProfileComplete);
   const value = useMemo<MusicianSession>(
     () => ({
       userId,
@@ -54,8 +65,10 @@ export function MusicianSessionProvider({
       profiles,
       needsMusicianChoice: actor.kind === "guardian" && !delegated,
       presenceLocked: actor.canAnswerPresence !== true,
+      profileComplete,
+      setProfileComplete,
     }),
-    [userId, actor, delegated, profiles]
+    [userId, actor, delegated, profiles, profileComplete]
   );
   return (
     <MusicianSessionContext.Provider value={value}>{children}</MusicianSessionContext.Provider>
