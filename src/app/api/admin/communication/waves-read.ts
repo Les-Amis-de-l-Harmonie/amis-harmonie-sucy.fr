@@ -6,12 +6,8 @@ import type {
   WaveRecipients,
   WaveSummary,
 } from "@/lib/communication/api-types";
-import {
-  COMM_ORIGIN,
-  escapeAttribute,
-  httpsDestination,
-  personalize,
-} from "@/lib/communication/links";
+import { personalize, restoreDestinations } from "@/lib/communication/links";
+import { testedRealSql } from "@/lib/communication/real-trial";
 import { newToken } from "@/lib/communication/tokens";
 import { PAGE_SIZE, pagination, required, WAVE_STATES } from "./common";
 import type { CommRequest } from "./common";
@@ -19,6 +15,7 @@ import { totalsForStatuses } from "@/lib/communication/stats";
 
 const waveColumns = `w.id,w.campaign_id AS campaignId,c.name AS campaignName,w.name,w.kind,w.status,
   w.scheduled_at AS scheduledAt,w.deadline_at AS deadlineAt,w.block_reason AS blockReason,
+  w.parent_wave_id AS parentWaveId,
   (SELECT count(*) FROM comm_sends WHERE wave_id=w.id) AS recipients`;
 const wavesFrom = "FROM comm_waves w JOIN comm_campaigns c ON c.id=w.campaign_id";
 type WaveRead = WaveSummary & {
@@ -26,6 +23,7 @@ type WaveRead = WaveSummary & {
   frozenHash: string | null;
   testedHash: string | null;
   testedAt: string | null;
+  testedReal: number;
   approvedAt: string | null;
   approvedByName: string | null;
 };
@@ -70,7 +68,7 @@ export async function getWave(ctx: CommRequest, id: number): Promise<WaveDetail>
     db
       .prepare(
         `SELECT ${waveColumns},w.frozen_at AS frozenAt,w.frozen_hash AS frozenHash,w.tested_hash AS testedHash,
-      w.tested_at AS testedAt,w.approved_at AS approvedAt,
+      w.tested_at AS testedAt,w.approved_at AS approvedAt,${testedRealSql("w")} AS testedReal,
       coalesce(nullif(trim(coalesce(p.first_name,'')||' '||coalesce(p.last_name,'')),''),u.email) AS approvedByName
       ${wavesFrom} LEFT JOIN users u ON u.id=w.approved_by LEFT JOIN musician_profiles p ON p.user_id=u.id WHERE w.id=?`
       )
@@ -97,10 +95,11 @@ export async function getWave(ctx: CommRequest, id: number): Promise<WaveDetail>
       .bind(id, stale)
       .all<WaveDetail["toResolve"][number]>(),
   ]);
-  const { testedHash, ...wave } = safeWave(required(base, "Vague"));
+  const { testedHash, testedReal, ...wave } = safeWave(required(base, "Vague"));
   return {
     ...wave,
     testedMatches: wave.frozenHash !== null && testedHash === wave.frozenHash,
+    testedReal: testedReal === 1,
     totals: totalsForStatuses(
       Object.fromEntries(counts.results.map(({ status, n }) => [status, n]))
     ),
@@ -147,13 +146,11 @@ export async function wavePreview(
       .bind(versionId)
       .all<CommLinkRow>(),
   ]);
-  let { html, text } = required(row, "Version figée");
-  for (const link of links.results) {
-    const source = `${COMM_ORIGIN}/m/c/${link.token}`;
-    const destination = httpsDestination(link.destination_url) ?? COMM_ORIGIN;
-    html = html.replaceAll(source, () => escapeAttribute(destination));
-    text = text.replaceAll(source, () => destination);
-  }
-  const preview = personalize({ html, text }, newToken(), newToken(), null);
+  const preview = personalize(
+    restoreDestinations(required(row, "Version figée"), links.results),
+    newToken(),
+    newToken(),
+    null
+  );
   return { html: preview.html, text: preview.text };
 }

@@ -13,12 +13,14 @@ import type {
   ConsentPurpose,
   ContactDetail,
   ContactList,
+  ContactSearchInput,
   ImportReport,
   PipelineStatus,
   ResolveSendInput,
   Segment,
   SegmentDefinition,
   SegmentPreview,
+  SegmentPreviewInput,
   SendStatus,
   StopResult,
   StructureActionKind,
@@ -26,7 +28,9 @@ import type {
   StructureKind,
   StructurePriority,
   StructureSummary,
+  SuppressionList,
   SuppressionReason,
+  SuppressionSearchInput,
   TemplateInfo,
   TemplatePreview,
   Variant,
@@ -58,6 +62,15 @@ export function buildQuery(params?: Query): string {
   }
   const text = search.toString();
   return text ? `?${text}` : "";
+}
+
+/** Retire les valeurs vides d'un corps de recherche (filtre non choisi). */
+function withoutEmpty<T extends object>(body: T): T {
+  return Object.fromEntries(
+    Object.entries(body).filter(
+      ([, value]) => value !== "" && value !== undefined && value !== null
+    )
+  ) as T;
 }
 
 async function request<T>(
@@ -107,8 +120,16 @@ export const commApi = {
   audit: (page: number) =>
     request<{ items: AuditEntry[]; total: number }>("GET", "/audit", undefined, { page }),
 
-  contacts: (query: { q?: string; tag?: string; consent?: string; page?: number }) =>
-    request<ContactList>("GET", "/contacts", undefined, query),
+  /**
+   * Avec un texte de recherche, l'appel passe par `POST /contacts/search` : une adresse saisie
+   * ne doit jamais figurer dans une URL (journaux). Sans texte, simple `GET` paginé.
+   */
+  contacts: (query: ContactSearchInput) => {
+    const { q, ...filters } = query;
+    return q && q.trim()
+      ? request<ContactList>("POST", "/contacts/search", withoutEmpty({ ...filters, q: q.trim() }))
+      : request<ContactList>("GET", "/contacts", undefined, filters);
+  },
   contact: (id: number) => request<ContactDetail>("GET", `/contacts/${id}`),
   patchContact: (id: number, body: { notes?: string | null; tags?: string[] }) =>
     request<ContactDetail>("PATCH", `/contacts/${id}`, body),
@@ -116,8 +137,16 @@ export const commApi = {
     id: number,
     body: { purpose: ConsentPurpose; action: "grant" | "withdraw"; proof: string }
   ) => request<ContactDetail>("POST", `/contacts/${id}/consent`, body),
-  suppressions: (query: { q?: string; page?: number }) =>
-    request<SuppressionList>("GET", "/suppressions", undefined, query),
+  suppressions: (query: SuppressionSearchInput) => {
+    const { q, ...filters } = query;
+    return q && q.trim()
+      ? request<SuppressionList>(
+          "POST",
+          "/suppressions/search",
+          withoutEmpty({ ...filters, q: q.trim() })
+        )
+      : request<SuppressionList>("GET", "/suppressions", undefined, filters);
+  },
   addSuppression: (body: {
     email: string;
     reason: SuppressionReason;
@@ -125,12 +154,15 @@ export const commApi = {
     note?: string;
   }) => request<{ ok: boolean }>("POST", "/suppressions", body),
   removeSuppression: (email: string) =>
-    request<{ ok: boolean }>("DELETE", `/suppressions/${encodeURIComponent(email)}`),
+    request<{ ok: boolean }>("POST", "/suppressions/remove", { email }),
   syncReservations: (dryRun: boolean) =>
     request<ImportReport>("POST", "/sync-reservations", undefined, { dryRun }),
 
-  segmentPreview: (definition: SegmentDefinition) =>
-    request<SegmentPreview>("POST", "/segments/preview", definition),
+  /** Avec `campaignId`, le serveur retire aussi les exclusions de la campagne. */
+  segmentPreview: (definition: SegmentDefinition, campaignId?: number) => {
+    const body: SegmentPreviewInput = { ...definition, campaignId };
+    return request<SegmentPreview>("POST", "/segments/preview", body);
+  },
   segments: () => request<Segment[]>("GET", "/segments"),
 
   structures: (query: { kind?: string; priority?: string; status?: string; q?: string }) =>
@@ -196,24 +228,6 @@ export interface WaveInput {
   parentWaveId?: number | null;
   scheduledAt: string;
   deadlineAt: string;
-}
-
-/**
- * Réponse de `GET /suppressions` : le contrat ne la détaille pas, on suppose une liste
- * paginée comme les contacts. Les champs facultatifs sont lus avec prudence.
- */
-export interface SuppressionItem {
-  email: string;
-  reason: SuppressionReason;
-  source?: string | null;
-  note?: string | null;
-  createdAt?: string | null;
-}
-export interface SuppressionList {
-  items: SuppressionItem[];
-  total: number;
-  page: number;
-  pageSize: number;
 }
 
 // --- Libellés -----------------------------------------------------------------------------

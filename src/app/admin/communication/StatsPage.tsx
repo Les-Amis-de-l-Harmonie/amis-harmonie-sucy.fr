@@ -104,7 +104,7 @@ export function StatsPage() {
         stats.data.totals.planned === 0 && stats.data.totals.accepted === 0 ? (
           <EmptyLine>Aucun envoi pour cette sélection.</EmptyLine>
         ) : (
-          <StatsView stats={stats.data} />
+          <StatsView stats={stats.data} showCampaign={campaignId === null} />
         )
       ) : null}
     </div>

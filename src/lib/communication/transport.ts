@@ -18,13 +18,6 @@ export class SimulatedTransport implements MailTransport {
   }
 }
 
-/** La phase A ne possède ni connexions Gmail ni transport réel. */
-export const disabledCampaignTransport: MailTransport = {
-  async send() {
-    return { kind: "auth", code: "gmail_not_connected" };
-  },
-};
-
 const quotaReasons = new Set(["rateLimitExceeded", "userRateLimitExceeded", "dailyLimitExceeded"]);
 
 /** L'adaptateur Gmail fournit le motif structuré ; aucun message brut n'est persisté. */

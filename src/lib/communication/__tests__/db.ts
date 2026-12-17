@@ -10,13 +10,16 @@ export const SCHEDULE = "2027-01-15T10:00:00.000Z";
 export const DEADLINE = "2027-01-16T12:00:00.000Z";
 export const ONE_HOUR = 3_600_000;
 export const migration = () => readFileSync("migrations/0022_add_communication.sql", "utf8");
+export const realTrialMigration = () =>
+  readFileSync("migrations/0023_require_real_communication_trials.sql", "utf8");
 
 /** Adaptateur transactionnel : batch exécute tout sans intercaler une autre tâche. */
-export function database(seedOperator = false) {
+export function database(seedOperator = false, beforeRealTrials = false) {
   const sqlite = new DatabaseSync(":memory:");
   for (const file of readdirSync("migrations")
     .filter((name) => /^\d+_.+\.sql$/.test(name))
     .sort()) {
+    if (beforeRealTrials && file.startsWith("0023")) continue;
     if (seedOperator && file.startsWith("0022"))
       sqlite.exec(
         "INSERT INTO users(email,role) VALUES ('maxime@amis-harmonie-sucy.fr','SUPER_ADMIN')"
@@ -140,5 +143,15 @@ export function database(seedOperator = false) {
       AT
     );
   };
-  return { db, sqlite, exec, get, all, count, contact, campaign, variant, wave, gmail };
+  const realTrial = (waveId: number) =>
+    exec(
+      `INSERT INTO comm_test_sends
+    (wave_id,wave_version_id,frozen_hash,content_hash,recipient,status,transport,trial_id,created_at)
+    SELECT w.id,v.id,w.frozen_hash,v.content_hash,'essai@example.test','accepted','gmail',?,?
+    FROM comm_waves w JOIN comm_wave_versions v ON v.wave_id=w.id WHERE w.id=?`,
+      newToken(),
+      AT,
+      waveId
+    );
+  return { db, sqlite, exec, get, all, count, contact, campaign, variant, wave, gmail, realTrial };
 }

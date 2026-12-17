@@ -41,7 +41,7 @@ const settingsInput = z
   .partial();
 
 export function settings(ctx: CommRequest): Promise<CommSettings> {
-  return readCommSettings(ctx.db, false);
+  return readCommSettings(ctx.db, Boolean(ctx.gmail));
 }
 
 export async function saveSettings(ctx: CommRequest): Promise<CommSettings> {

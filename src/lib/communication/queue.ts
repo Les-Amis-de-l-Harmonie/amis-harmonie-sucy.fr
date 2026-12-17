@@ -1,6 +1,7 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { CommSendRow } from "@/db/types";
 import { GMAIL_SEND_SCOPE } from "./settings";
+import { testedRealSql } from "./real-trial";
 import { parisTime } from "./time";
 import { newToken } from "./tokens";
 
@@ -8,9 +9,27 @@ const expiry = "status IN ('approved','running','paused') AND deadline_at<=?1";
 const staleSend =
   "(s.status='uncertain' OR (s.status='claimed' AND (s.claimed_at IS NULL OR s.claimed_at<?1)))";
 const issue = `EXISTS (SELECT 1 FROM comm_sends s WHERE s.wave_id=comm_waves.id AND ${staleSend})`;
-const start = `status IN ('approved') AND scheduled_at<=?1 AND deadline_at>?1
-  AND frozen_hash IS NOT NULL AND approved_hash=frozen_hash
-  AND EXISTS (SELECT 1 FROM comm_campaigns WHERE id=comm_waves.campaign_id AND status='active')`;
+function waveDue(
+  alias: "w" | "comm_waves",
+  states: "'approved'" | "'approved','running'" | "'running'"
+) {
+  return `${alias}.status IN (${states}) AND ${alias}.scheduled_at<=?1 AND ${alias}.deadline_at>?1
+    AND ${alias}.frozen_hash IS NOT NULL AND ${alias}.approved_hash=${alias}.frozen_hash
+    AND EXISTS (SELECT 1 FROM comm_campaigns c WHERE c.id=${alias}.campaign_id AND c.status='active')
+    AND ${testedRealSql(alias)}`;
+}
+const start = waveDue("comm_waves", "'approved'");
+
+export async function hasDueWave(db: D1Database, at: string): Promise<boolean> {
+  return (
+    (await db
+      .prepare(
+        `SELECT EXISTS (SELECT 1 FROM comm_waves w WHERE ${waveDue("w", "'approved','running'")}) AS due`
+      )
+      .bind(at)
+      .first<number>("due")) === 1
+  );
+}
 const noWork =
   "NOT EXISTS (SELECT 1 FROM comm_sends WHERE wave_id=comm_waves.id AND status IN ('pending','claimed','uncertain'))";
 
@@ -106,9 +125,7 @@ export async function pauseAfterAuthFailure(
 const eligible = `s.email_normalized IS NOT NULL AND NOT EXISTS (SELECT 1 FROM comm_suppressions x WHERE x.email_normalized=s.email_normalized)
   AND NOT EXISTS (SELECT 1 FROM comm_campaign_exclusions x WHERE x.campaign_id=w.campaign_id AND x.email_normalized=s.email_normalized)
   AND EXISTS (SELECT 1 FROM comm_consents n WHERE n.contact_id=s.contact_id AND n.purpose='newsletter' AND n.withdrawn_at IS NULL)`;
-const ready = `w.status IN ('running') AND w.scheduled_at<=?1 AND w.deadline_at>?1
-  AND w.frozen_hash IS NOT NULL AND w.approved_hash=w.frozen_hash
-  AND EXISTS (SELECT 1 FROM comm_campaigns c WHERE c.id=w.campaign_id AND c.status='active')`;
+const ready = waveDue("w", "'running'");
 const available = `EXISTS (SELECT 1 FROM comm_settings cfg JOIN comm_gmail_credentials g ON g.id=1
   WHERE cfg.id=1 AND cfg.mode='on' AND ?3>=cfg.window_start AND ?3<cfg.window_end
   AND cfg.window_start GLOB '[0-2][0-9]:[0-5][0-9]' AND cfg.window_end GLOB '[0-2][0-9]:[0-5][0-9]'

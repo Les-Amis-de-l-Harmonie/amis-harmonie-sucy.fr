@@ -3,6 +3,7 @@ import type { CommWaveRow } from "@/db/types";
 import type { WaveActionResult, WaveDetail } from "@/lib/communication/api-types";
 import { freezeWave, unfreezeStatements, unfreezeWave } from "@/lib/communication/freeze";
 import { testWave } from "@/lib/communication/test-send";
+import { GmailTransport, getGmailAccessToken } from "@/lib/communication/gmail";
 import {
   approveWave,
   cancelWave,
@@ -17,6 +18,7 @@ import {
   conflict,
   create,
   name,
+  optionalBody,
   required,
   safeId,
   timestamp,
@@ -159,55 +161,55 @@ export async function actOnWave(
   action: WaveAction
 ): Promise<WaveActionResult> {
   const { db, userId, now } = ctx;
+  let message = messages[action];
   required(await db.prepare("SELECT id FROM comm_waves WHERE id=?").bind(id).first(), "Vague");
-  try {
-    switch (action) {
-      case "freeze":
-        await freezeWave(db, id, userId, now);
-        break;
-      case "unfreeze":
-        await unfreezeWave(db, id, userId, now);
-        break;
-      case "test":
-        await testWave(db, id, userId, { clock: () => new Date() });
-        break;
-      case "approve": {
-        const data = await body(
-          ctx,
-          z.strictObject({ frozenHash: z.string().regex(/^[a-f0-9]{64}$/) })
-        );
-        await approveWave(db, id, userId, data.frozenHash, now);
-        break;
-      }
-      case "pause":
-        await pauseWave(db, id, userId, now);
-        break;
-      case "resume":
-        await resumeWave(db, id, userId, now);
-        break;
-      case "cancel":
-        await cancelWave(db, id, userId, now);
-        break;
-      case "resolve": {
-        const data = await body(
-          ctx,
-          z.strictObject({ sendId: safeId, outcome: z.enum(["accepted", "pending"]) })
-        );
-        await resolveSend(db, id, userId, data, now);
-        break;
-      }
+  switch (action) {
+    case "freeze":
+      await freezeWave(db, id, userId, now);
+      break;
+    case "unfreeze":
+      await unfreezeWave(db, id, userId, now);
+      break;
+    case "test": {
+      await optionalBody(ctx, z.strictObject({}));
+      const trial = await testWave(db, id, userId, {
+        gmailConfigured: Boolean(ctx.gmail),
+        transport: new GmailTransport(),
+        getAccessToken: (connectedAt) => getGmailAccessToken(db, ctx.gmail ?? null, connectedAt),
+      });
+      if (trial.transport === "gmail")
+        message = "Essai accepté par Gmail pour toutes les versions.";
+      break;
     }
-  } catch (error) {
-    if (error instanceof ApiError) throw error;
-    if (
-      error instanceof Error &&
-      /^(?:Seule|L[’']|La vague|Le |Une |Aucun|Champs |Modèle |Type |Cette |Les essais|Gelez|Issue|Il |«)/.test(
-        error.message
-      )
-    ) {
-      throw new ApiError(409, error.message);
+    case "approve": {
+      const data = await body(
+        ctx,
+        z.strictObject({ frozenHash: z.string().regex(/^[a-f0-9]{64}$/) })
+      );
+      if (!ctx.gmail)
+        conflict(
+          "L’approbation exige une connexion Gmail et un essai réel de toutes les versions."
+        );
+      await approveWave(db, id, userId, data.frozenHash, now);
+      break;
     }
-    throw error;
+    case "pause":
+      await pauseWave(db, id, userId, now);
+      break;
+    case "resume":
+      await resumeWave(db, id, userId, now);
+      break;
+    case "cancel":
+      await cancelWave(db, id, userId, now);
+      break;
+    case "resolve": {
+      const data = await body(
+        ctx,
+        z.strictObject({ sendId: safeId, outcome: z.enum(["accepted", "pending"]) })
+      );
+      await resolveSend(db, id, userId, data, now);
+      break;
+    }
   }
-  return { wave: await getWave(ctx, id), message: messages[action] };
+  return { wave: await getWave(ctx, id), message };
 }

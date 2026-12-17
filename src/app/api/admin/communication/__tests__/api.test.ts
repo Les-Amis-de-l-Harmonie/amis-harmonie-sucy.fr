@@ -39,7 +39,76 @@ async function call(method: string, path: string, input?: unknown, session = "op
 }
 
 describe("API admin Communication", () => {
-  it("exige un opérateur sauf pour /me et annonce le report de Gmail", async () => {
+  it("recherche les adresses par POST, retire les exclusions de campagne et regroupe les liens par clé", async () => {
+    f.contact("correspondance@example.test", ["club"]);
+    f.contact("exclusion@example.test", ["club"]);
+    expect((await call("GET", "/contacts?q=correspondance")).status).toBe(400);
+    expect((await call("GET", "/suppressions?q=")).status).toBe(400);
+    expect(
+      await call("POST", "/contacts/search", { q: "correspondance@example.test", tag: "club" })
+    ).toMatchObject({
+      status: 200,
+      data: { total: 1, items: [{ email: "correspondance@example.test" }] },
+    });
+    f.exec("INSERT INTO comm_suppressions VALUES ('bloc@example.test','manual',?,'test',NULL)", AT);
+    expect(await call("POST", "/suppressions/search", { q: "bloc" })).toMatchObject({
+      status: 200,
+      data: { total: 1, items: [{ email: "bloc@example.test" }] },
+    });
+    const campaign = f.campaign();
+    f.variant(campaign, 1);
+    f.variant(campaign, 2);
+    f.exec(
+      "INSERT INTO comm_campaign_exclusions VALUES (?,'exclusion@example.test','test',?)",
+      campaign,
+      AT
+    );
+    expect(
+      await call("POST", "/segments/preview", { tagsAny: ["club"], campaignId: campaign })
+    ).toMatchObject({
+      status: 200,
+      data: { eligible: 1, sample: [{ email: "correspondance@example.test" }] },
+    });
+    const wave = f.wave(campaign);
+    expect((await call("POST", `/waves/${wave}/freeze`)).status).toBe(200);
+    f.exec(
+      "INSERT INTO comm_link_clicks_daily SELECT id,'2027-01-15',3,2 FROM comm_links WHERE link_key='bouton'"
+    );
+    expect(await call("GET", `/stats?campaignId=${campaign}`)).toMatchObject({
+      status: 200,
+      data: {
+        byVariant: [{ campaignName: "Campagne" }, { campaignName: "Campagne" }],
+        byLink: [{ linkKey: "bouton", raw: 6, filtered: 4 }],
+      },
+    });
+  });
+
+  it("ne crée pas de consentement lorsque l’accord importé a plus de trois ans", async () => {
+    expect(
+      await call("POST", "/import", {
+        contacts: [
+          {
+            email: "ancien-accord@example.test",
+            source: "Test",
+            consent: {
+              purpose: "newsletter",
+              grantedAt: "2000-01-01T00:00:00.000Z",
+              source: "Test",
+              proof: "Accord ancien",
+            },
+          },
+        ],
+      })
+    ).toMatchObject({
+      status: 200,
+      data: {
+        consentsAdded: 0,
+        skipped: [{ line: 1, reason: "accord de plus de 3 ans, non importé" }],
+      },
+    });
+    expect(f.count("comm_consents")).toBe(0);
+  });
+  it("exige un opérateur sauf pour /me et redirige si Gmail n’est pas configuré", async () => {
     const another = Number(
       f.exec("INSERT INTO users(email,role) VALUES ('autre@example.test','SUPER_ADMIN')")
         .lastInsertRowid
@@ -54,10 +123,13 @@ describe("API admin Communication", () => {
     });
     expect((await call("GET", "/settings", undefined, "autre-test")).status).toBe(403);
     expect((await call("GET", "/settings", undefined, "inconnu")).status).toBe(403);
-    expect(await call("GET", "/gmail/connect")).toEqual({
-      status: 503,
-      data: { error: "La connexion Gmail sera disponible dans une prochaine version." },
-    });
+    const response = await handleCommunicationApi(
+      new Request(`${url}/gmail/connect`, { headers: { Cookie: "admin_session=operateur-test" } })
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe(
+      "/admin/communication/reglages?gmail=erreur&raison=non_configure"
+    );
   });
 
   it("refuse les réglages hors bornes et les retours chariot, puis arrête la file en un batch", async () => {
@@ -129,7 +201,8 @@ describe("API admin Communication", () => {
       pageSize: 50,
       items: [{ email: "accord@example.test", reason: "manual", source: "Test", note: null }],
     });
-    expect(await call("DELETE", "/suppressions/accord%40example.test")).toEqual({
+    expect((await call("DELETE", "/suppressions/accord%40example.test")).status).toBe(404);
+    expect(await call("POST", "/suppressions/remove", { email: " ACCORD@EXAMPLE.TEST " })).toEqual({
       status: 200,
       data: { ok: true },
     });
@@ -330,7 +403,8 @@ describe("API admin Communication", () => {
     const test = await call("POST", `/waves/${parent}/test`);
     expect(test.status).toBe(200);
     const hash = (test.data as { wave: { frozenHash: string } }).wave.frozenHash;
-    expect((await call("POST", `/waves/${parent}/approve`, { frozenHash: hash })).status).toBe(200);
+    expect(test.data).toMatchObject({ wave: { testedMatches: true, testedReal: false } });
+    expect((await call("POST", `/waves/${parent}/approve`, { frozenHash: hash })).status).toBe(409);
     const child = f.wave(campaign, parent);
     expect(
       await call("PUT", `/waves/${child}`, {

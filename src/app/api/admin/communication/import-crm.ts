@@ -2,7 +2,7 @@ import type { CommStructureRow } from "@/db/types";
 import type { ImportReport } from "@/lib/communication/api-types";
 import { structureColumns, structureExportFields, structureInput, structureValues } from "./crm";
 import { decodeJson } from "./common";
-import type { CommRequest } from "./common";
+import type { CommImportRequest } from "./common";
 import { z } from "zod";
 
 const normalized = (text: string | null) =>
@@ -14,7 +14,7 @@ const keyFor = (name: string, city: string | null) => `${normalized(name)}|${nor
 const rowSchema = structureInput.partial({ name: true, kind: true }).extend(structureExportFields);
 
 export async function planStructureImport(
-  ctx: CommRequest,
+  ctx: CommImportRequest,
   raw: unknown[],
   start: number,
   report: ImportReport

@@ -73,7 +73,13 @@ export async function readCommSettings(db: D1Database, configured = false): Prom
     testRecipient: null,
     openTrackingEnabled: false,
     updatedAt: null,
-    gmail: { configured, connected: false, accountEmail: null, connectedAt: null },
+    gmail: {
+      configured,
+      connected: false,
+      accountEmail: null,
+      connectedAt: null,
+      authFailedAt: null,
+    },
   };
   try {
     const row = await db
@@ -109,7 +115,11 @@ export async function readCommSettings(db: D1Database, configured = false): Prom
       gmail.scope.split(/\s+/).includes(GMAIL_SEND_SCOPE)
     );
     const effectiveMode =
-      valid && ((mode === "on" && connected) || (mode === "test" && testRecipient)) ? mode : "off";
+      valid &&
+      !gmail?.auth_failed_at &&
+      ((mode === "on" && connected) || (mode === "test" && testRecipient))
+        ? mode
+        : "off";
     return {
       mode,
       effectiveMode,
@@ -128,6 +138,7 @@ export async function readCommSettings(db: D1Database, configured = false): Prom
         connected,
         accountEmail: gmail?.account_email ?? null,
         connectedAt: gmail?.connected_at ?? null,
+        authFailedAt: gmail?.auth_failed_at ?? null,
       },
     };
   } catch {

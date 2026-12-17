@@ -1,6 +1,9 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { auditStatement } from "./audit";
+import { CommUserError } from "./errors";
 import type { ResolveSendInput } from "./api-types";
+import { testedRealSql } from "./real-trial";
+import { GMAIL_SEND_SCOPE } from "./settings";
 
 const NON_TERMINAL = "('draft','frozen','tested','approved','running','paused','blocked')";
 
@@ -17,7 +20,10 @@ async function auditedTransition(
     auditStatement(db, { userId, action, entity: "wave", entityId: waveId, at }, true),
   ]);
   if (result.meta.changes !== 1)
-    throw new Error("L’état de la vague a changé ou la transition n’est pas autorisée.");
+    throw new CommUserError(
+      409,
+      "L’état de la vague a changé ou la transition n’est pas autorisée."
+    );
 }
 
 export function approveWave(
@@ -27,7 +33,8 @@ export function approveWave(
   frozenHash: string,
   now = new Date()
 ): Promise<void> {
-  if (!/^[0-9a-f]{64}$/.test(frozenHash)) throw new Error("L’empreinte de la vague est invalide.");
+  if (!/^[0-9a-f]{64}$/.test(frozenHash))
+    throw new CommUserError(400, "L’empreinte de la vague est invalide.");
   const at = now.toISOString();
   return auditedTransition(
     db,
@@ -35,7 +42,10 @@ export function approveWave(
       .prepare(
         `UPDATE comm_waves SET status='approved',approved_hash=frozen_hash,
     approved_at=?1,approved_by=?2,updated_at=?1 WHERE id=?3 AND status IN ('tested')
-    AND frozen_hash=?4 AND tested_hash=?4 AND tested_at IS NOT NULL`
+    AND frozen_hash=?4 AND tested_hash=?4 AND tested_at IS NOT NULL AND ${testedRealSql("comm_waves")}
+    AND EXISTS (SELECT 1 FROM comm_gmail_credentials g JOIN comm_settings s ON s.id=1 AND s.sender_email=g.account_email
+      WHERE g.id=1 AND g.auth_failed_at IS NULL AND length(g.refresh_token_enc)>0
+        AND instr(' '||g.scope||' ', ' ${GMAIL_SEND_SCOPE} ')>0)`
       )
       .bind(at, userId, waveId, frozenHash),
     waveId,
@@ -115,7 +125,8 @@ export async function cancelWave(
       )
       .bind(at, waveId, waveId),
   ]);
-  if (result.meta.changes !== 1) throw new Error("Cette vague ne peut plus être annulée.");
+  if (result.meta.changes !== 1)
+    throw new CommUserError(409, "Cette vague ne peut plus être annulée.");
 }
 
 export async function resolveSend(
@@ -126,7 +137,7 @@ export async function resolveSend(
   now = new Date()
 ): Promise<void> {
   if (input.outcome !== "pending" && input.outcome !== "accepted")
-    throw new Error("Issue de résolution inconnue.");
+    throw new CommUserError(400, "Issue de résolution inconnue.");
   const at = now.toISOString();
   const stale = new Date(now.getTime() - 600_000).toISOString();
   const delay = new Date(now.getTime() - 900_000).toISOString();
@@ -162,7 +173,8 @@ export async function resolveSend(
       .bind(at, waveId, stale),
   ]);
   if (result.meta.changes !== 1)
-    throw new Error(
+    throw new CommUserError(
+      409,
       "Cette ligne ne peut pas être résolue ainsi. Confirmer l’absence exige un délai de quinze minutes."
     );
 }

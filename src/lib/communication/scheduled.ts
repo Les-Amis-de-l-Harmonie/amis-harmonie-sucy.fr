@@ -24,6 +24,6 @@ export async function routeScheduled(
       }
       break;
     default:
-      logger.error("Expression cron inconnue.");
+      logger.error("Expression cron inconnue.", undefined, { cron });
   }
 }

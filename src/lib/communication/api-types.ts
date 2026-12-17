@@ -87,6 +87,8 @@ export interface CommSettings {
     connected: boolean;
     accountEmail: string | null;
     connectedAt: string | null;
+    /** Posé sur 401 / invalid_grant ; le mode effectif retombe à `off` tant qu'il est posé. */
+    authFailedAt: string | null;
   };
   updatedAt: string | null;
 }
@@ -153,6 +155,28 @@ export interface ContactDetail extends ContactSummary {
   notes: string | null;
 }
 /** GET /api/admin/communication/contacts?q=&tag=&consent=&page= */
+/**
+ * Recherche : POST /contacts/search et POST /suppressions/search (corps ci-dessous), pour que
+ * les adresses saisies n'apparaissent jamais dans les URL (journaux). Les GET restent pour la
+ * pagination sans `q`.
+ */
+export interface ContactSearchInput {
+  q?: string;
+  tag?: string;
+  consent?: "granted" | "withdrawn" | "none";
+  page?: number;
+}
+export interface SuppressionSearchInput {
+  q?: string;
+  page?: number;
+}
+export interface SuppressionList {
+  items: { email: string; reason: SuppressionReason; source: string | null; note: string | null; createdAt: string }[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface ContactList {
   items: ContactSummary[];
   total: number;
@@ -206,6 +230,8 @@ export interface Segment {
   definition: SegmentDefinition;
 }
 /** POST /api/admin/communication/segments/preview */
+/** Corps de POST /segments/preview : avec `campaignId`, les exclusions de la campagne sont retirées. */
+export type SegmentPreviewInput = SegmentDefinition & { campaignId?: number };
 export interface SegmentPreview {
   matched: number;
   eligible: number; // consentement newsletter actif et non supprimé
@@ -307,6 +333,7 @@ export interface WaveSummary {
   scheduledAt: string | null;
   deadlineAt: string | null;
   recipients: number; // 0 tant que non figée
+  parentWaveId: number | null;
   blockReason: string | null;
 }
 export interface WaveDetail extends WaveSummary {
@@ -314,6 +341,11 @@ export interface WaveDetail extends WaveSummary {
   frozenHash: string | null;
   testedAt: string | null;
   testedMatches: boolean;
+  /**
+   * Vrai seulement si un essai RÉEL (transport Gmail, pas simulé) a été accepté pour l'empreinte
+   * actuelle. L'approbation l'exige : sans connexion Gmail, aucune vague ne peut être approuvée.
+   */
+  testedReal: boolean;
   approvedAt: string | null;
   approvedByName: string | null;
   totals: SendTotals;
@@ -361,6 +393,12 @@ export interface WaveRecipients {
   pageSize: number;
 }
 
+/**
+ * Retour de Google après « Connecter Gmail » : redirection vers
+ * /admin/communication/reglages?gmail=connecte  ou  ?gmail=erreur&raison=<code court>
+ * (codes : refus, etat_invalide, compte_inattendu, echange_impossible, non_configure).
+ */
+
 /** GET /api/admin/communication/calendar?from=&to= */
 export interface CalendarItem {
   date: string; // ISO
@@ -373,7 +411,8 @@ export interface CalendarItem {
 /** GET /api/admin/communication/stats?campaignId=&waveId= */
 export interface CommStats {
   totals: SendTotals;
-  byVariant: { variantName: string; totals: SendTotals; clicksFiltered: number; opensDetected: number | null }[];
+  byVariant: { variantName: string; campaignName: string; totals: SendTotals; clicksFiltered: number; opensDetected: number | null }[];
+  /** Une ligne par `linkKey` (additionnée sur toutes les versions figées du périmètre). */
   byLink: { label: string; linkKey: string; raw: number; filtered: number }[];
   daily: { day: string; accepted: number; clicksFiltered: number; opensDetected: number | null }[];
   relays: { structureId: number; name: string; visits: number }[];

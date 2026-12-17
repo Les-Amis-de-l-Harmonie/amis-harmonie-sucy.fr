@@ -102,7 +102,13 @@ export function settings(overrides: Partial<CommSettings> = {}): CommSettings {
     windowStart: "09:00",
     windowEnd: "19:00",
     openTrackingEnabled: false,
-    gmail: { configured: true, connected: false, accountEmail: null, connectedAt: null },
+    gmail: {
+      configured: true,
+      connected: false,
+      accountEmail: null,
+      connectedAt: null,
+      authFailedAt: null,
+    },
     updatedAt: null,
     ...overrides,
   };
@@ -119,11 +125,13 @@ export function wave(overrides: Partial<WaveDetail> = {}): WaveDetail {
     scheduledAt: "2027-03-02T09:00:00Z",
     deadlineAt: "2027-03-04T18:00:00Z",
     recipients: 0,
+    parentWaveId: null,
     blockReason: null,
     frozenAt: null,
     frozenHash: null,
     testedAt: null,
     testedMatches: false,
+    testedReal: false,
     approvedAt: null,
     approvedByName: null,
     totals: totals(),
@@ -159,6 +167,7 @@ export function stats(overrides: Partial<CommStats> = {}): CommStats {
     byVariant: [
       {
         variantName: "Clubs",
+        campaignName: "Sucy Dansant 2027",
         totals: totals({ accepted: 50 }),
         clicksFiltered: 12,
         opensDetected: null,

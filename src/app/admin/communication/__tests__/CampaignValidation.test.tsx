@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WaveDetail, WaveStatus } from "@/lib/communication/api-types";
 import { CampaignValidation } from "../CampaignValidation";
-import { campaign, json, mockApi, totals, wave, writes } from "./helpers";
+import { campaign, json, mockApi, settings, totals, wave, writes } from "./helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,6 +20,7 @@ function summaryOf(detail: WaveDetail) {
     scheduledAt,
     deadlineAt,
     recipients,
+    parentWaveId,
     blockReason,
   } = detail;
   return {
@@ -32,6 +33,7 @@ function summaryOf(detail: WaveDetail) {
     scheduledAt,
     deadlineAt,
     recipients,
+    parentWaveId,
     blockReason,
   };
 }
@@ -54,8 +56,8 @@ const buttonNames = () =>
 describe("CampaignValidation : actions selon le statut", () => {
   const expectations: [WaveStatus, string[], string[]][] = [
     ["draft", ["Geler la liste", "Annuler la vague"], ["Approuver", "Reprendre"]],
-    ["frozen", ["Envoyer l'essai", "Dégeler", "Annuler la vague"], ["Approuver"]],
-    ["tested", ["Approuver", "Envoyer l'essai"], ["Reprendre", "Geler la liste"]],
+    ["frozen", ["Essai simulé (rien n'est envoyé)", "Dégeler", "Annuler la vague"], ["Approuver"]],
+    ["tested", ["Approuver", "Essai simulé"], ["Reprendre", "Geler la liste"]],
     ["running", ["Pause", "Annuler la vague"], ["Approuver", "Reprendre"]],
     ["paused", ["Reprendre", "Annuler la vague"], ["Pause", "Approuver"]],
     ["done", [], ["Pause", "Approuver", "Annuler la vague"]],
@@ -84,6 +86,7 @@ describe("CampaignValidation : approbation", () => {
     frozenHash: "abcdef0123456789",
     testedAt: "2027-03-01T11:00:00Z",
     testedMatches: true,
+    testedReal: true,
     versions: [
       {
         id: 11,
@@ -100,7 +103,7 @@ describe("CampaignValidation : approbation", () => {
     renderWave(tested);
 
     expect(await screen.findByText("abcdef01")).toBeInTheDocument();
-    expect(screen.getByText("Réussi, même empreinte")).toBeInTheDocument();
+    expect(screen.getByText("Réel, reçu : même empreinte")).toBeInTheDocument();
     expect(screen.getByText("Clubs")).toBeInTheDocument();
   });
 
@@ -144,6 +147,68 @@ describe("CampaignValidation : approbation", () => {
     expect(
       await screen.findByText("L'essai ne correspond plus au contenu figé.")
     ).toBeInTheDocument();
+  });
+
+  it("bloque l'approbation tant qu'aucun essai réel n'a été reçu", async () => {
+    const { calls } = renderWave({ ...tested, testedReal: false });
+
+    const approve = await screen.findByRole("button", { name: /Approuver/ });
+    expect(approve).toBeDisabled();
+    expect(screen.getByTestId("approval-blocked")).toHaveTextContent(
+      "Un essai réel doit avoir été reçu sur l'adresse d'essai. Connectez Gmail (Réglages), envoyez l'essai, vérifiez-le dans la boîte, puis approuvez."
+    );
+    expect(screen.getByText("Simulé : ne suffit pas")).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
+  });
+
+  it("n'affiche pas le message de blocage quand l'essai réel a été reçu", async () => {
+    renderWave(tested);
+    expect(await screen.findByRole("button", { name: /Approuver/ })).toBeEnabled();
+    expect(screen.queryByTestId("approval-blocked")).toBeNull();
+  });
+
+  it("libelle l'essai « simulé » sans Gmail, « Envoyer l'essai » avec Gmail connecté", async () => {
+    const frozen = wave({ status: "frozen", frozenAt: "2027-03-01T10:00:00Z", frozenHash: "abc" });
+    renderWave(frozen);
+    expect(
+      await screen.findByRole("button", { name: "Essai simulé (rien n'est envoyé)" })
+    ).toBeInTheDocument();
+  });
+
+  it("libelle l'essai « Envoyer l'essai » quand Gmail est connecté et le mode Essai actif", async () => {
+    const frozen = wave({ status: "frozen", frozenAt: "2027-03-01T10:00:00Z", frozenHash: "abc" });
+    renderWave(frozen, {
+      "GET /settings": settings({
+        mode: "test",
+        effectiveMode: "test",
+        gmail: {
+          configured: true,
+          connected: true,
+          accountEmail: "communication@example.org",
+          connectedAt: "2026-12-16T10:00:00Z",
+          authFailedAt: null,
+        },
+      }),
+    });
+    expect(await screen.findByRole("button", { name: "Envoyer l'essai" })).toBeInTheDocument();
+  });
+
+  it("montre la vague parente d'une relance", async () => {
+    const parent = wave({ id: 7, name: "Vague 1 : invitation" });
+    const relance = wave({
+      id: 8,
+      name: "Vague 2 : relance",
+      kind: "relance",
+      parentWaveId: 7,
+    });
+    mockApi({ "GET /waves/7": parent, "GET /waves/8": relance });
+    render(
+      <CampaignValidation
+        campaign={campaign({ waves_: [summaryOf(parent), summaryOf(relance)] })}
+        onChange={vi.fn()}
+      />
+    );
+    expect(await screen.findByText("Relance de « Vague 1 : invitation »")).toBeInTheDocument();
   });
 
   it("geler lance l'action sans confirmation et prévient la campagne", async () => {

@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { auditStatement } from "@/lib/communication/audit";
+import { CommUserError } from "@/lib/communication/errors";
 import { httpsDestination } from "@/lib/communication/links";
 import { normalizeEmail, validHeader } from "@/lib/communication/settings";
 import { canonicalTimestamp } from "@/lib/communication/time";
+import type { GmailConfig } from "@/lib/communication/gmail-secrets";
 
 export const PAGE_SIZE = 50;
 export const WAVE_STATES = [
@@ -53,14 +55,7 @@ export const PIPELINE_STATES = [
 ] as const;
 export const PRIORITIES = ["A", "B", "C"] as const;
 
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string
-  ) {
-    super(message);
-  }
-}
+export class ApiError extends CommUserError {}
 
 export interface CommRequest {
   db: D1Database;
@@ -69,7 +64,13 @@ export interface CommRequest {
   userId: number;
   now: Date;
   at: string;
+  sessionId?: string;
+  gmail?: GmailConfig | null;
 }
+
+export type CommImportRequest = Pick<CommRequest, "db" | "request" | "query" | "now" | "at"> & {
+  userId: number | null;
+};
 
 export function json(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -120,10 +121,10 @@ export function searchText(query: URLSearchParams): string {
   return q;
 }
 
-export async function readJson(request: Request, limit = 131_072): Promise<unknown> {
+async function readBodyText(request: Request, limit = 131_072): Promise<string> {
   if (Number(request.headers.get("content-length")) > limit)
     throw new ApiError(413, "Le corps de la requête est trop volumineux.");
-  if (!request.body) throw new ApiError(400, "Un corps JSON est attendu.");
+  if (!request.body) return "";
   const reader = request.body.getReader();
   const decoder = new globalThis.TextDecoder("utf-8", { fatal: true });
   let length = 0;
@@ -139,13 +140,36 @@ export async function readJson(request: Request, limit = 131_072): Promise<unkno
       }
       raw += decoder.decode(part.value, { stream: true });
     }
-    return JSON.parse(raw + decoder.decode());
+    return raw + decoder.decode();
   } catch (error) {
     if (error instanceof ApiError) throw error;
     throw new ApiError(400, "Le corps JSON est invalide.");
   } finally {
     reader.releaseLock();
   }
+}
+
+function parseJsonText(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new ApiError(400, "Le corps JSON est invalide.");
+  }
+}
+
+export async function readJson(request: Request, limit = 131_072): Promise<unknown> {
+  const raw = await readBodyText(request, limit);
+  if (!raw.trim()) throw new ApiError(400, "Un corps JSON est attendu.");
+  return parseJsonText(raw);
+}
+
+/** workerd peut fournir un flux non nul même si la requête ne contient aucun octet. */
+export async function optionalBody<T>(
+  ctx: CommRequest,
+  schema: z.ZodType<T>
+): Promise<T | undefined> {
+  const raw = await readBodyText(ctx.request);
+  return raw.trim() ? parse(schema, parseJsonText(raw)) : undefined;
 }
 
 export function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -211,7 +235,7 @@ export function decodeJson<T>(schema: z.ZodType<T>, value: string, fallback: T):
 }
 
 export async function mutate(
-  ctx: CommRequest,
+  ctx: Pick<CommImportRequest, "db" | "userId" | "at">,
   statements: D1PreparedStatement[],
   action: string,
   entity: string,

@@ -114,7 +114,8 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { runScheduledTick } from "@/lib/notifications/scheduled";
 import { runCampaignTick } from "@/lib/communication/engine";
 import { routeScheduled } from "@/lib/communication/scheduled";
-import { disabledCampaignTransport } from "@/lib/communication/transport";
+import { GmailTransport, getGmailAccessToken } from "@/lib/communication/gmail";
+import { readGmailConfig } from "@/lib/communication/gmail-secrets";
 import { communicationOperator } from "@/lib/communication/access";
 import type { CommSection } from "@/lib/communication/api-types";
 
@@ -803,12 +804,14 @@ export default {
     await routeScheduled(
       controller.cron,
       () => runScheduledTick(environment.DB),
-      () =>
-        runCampaignTick(environment.DB, {
-          gmailConfigured: false,
-          transport: disabledCampaignTransport,
-          getAccessToken: async () => null,
-        })
+      () => {
+        const config = readGmailConfig(environment);
+        return runCampaignTick(environment.DB, {
+          gmailConfigured: Boolean(config),
+          transport: new GmailTransport(),
+          getAccessToken: (connectedAt) => getGmailAccessToken(environment.DB, config, connectedAt),
+        });
+      }
     );
   },
 };

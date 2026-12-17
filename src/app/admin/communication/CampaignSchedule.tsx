@@ -51,7 +51,7 @@ function WaveForm({
   const end = isoToParisFields(wave?.deadlineAt);
   const [name, setName] = useState(wave?.name ?? "");
   const [kind, setKind] = useState<"principale" | "relance">(wave?.kind ?? "principale");
-  const [parentId, setParentId] = useState<number | null>(null);
+  const [parentId, setParentId] = useState<number | null>(wave?.parentWaveId ?? null);
   const [sDate, setSDate] = useState(start.date);
   const [sTime, setSTime] = useState(start.time || "10:00");
   const [dDate, setDDate] = useState(end.date);
@@ -70,7 +70,7 @@ function WaveForm({
     scheduledAt === null ||
     deadlineAt === null ||
     orderInvalid ||
-    (kind === "relance" && parentId === null && !wave);
+    (kind === "relance" && parentId === null);
 
   const changeStartDate = (value: string) => {
     setSDate(value);
@@ -86,8 +86,7 @@ function WaveForm({
     const body = {
       name: name.trim(),
       kind,
-      // WaveSummary n'expose pas le parent : en modification, on n'envoie rien (le serveur garde le lien).
-      parentWaveId: kind === "relance" ? (parentId ?? undefined) : null,
+      parentWaveId: kind === "relance" ? parentId : null,
       scheduledAt,
       deadlineAt,
     };
@@ -299,6 +298,14 @@ export function CampaignSchedule({
                         {wave.kind === "relance" ? "Relance" : "Principale"}
                       </span>
                     </p>
+                    {wave.kind === "relance" && (
+                      <p className="text-xs text-muted-foreground">
+                        Relance de «{" "}
+                        {waves.find((item) => item.id === wave.parentWaveId)?.name ??
+                          "vague principale inconnue"}{" "}
+                        »
+                      </p>
+                    )}
                     <p className="text-sm text-foreground">
                       Envoi : {formatDateTime(wave.scheduledAt)}
                     </p>

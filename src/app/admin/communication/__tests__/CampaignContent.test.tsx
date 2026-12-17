@@ -109,7 +109,8 @@ describe("CampaignContent", () => {
 
     expect(screen.getByText("L'adresse doit commencer par https://")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Enregistrer la version" })).toBeDisabled();
-    expect(writes(calls)).toHaveLength(0);
+    // L'aperçu est un POST de lecture : seules les vraies écritures comptent.
+    expect(writes(calls).filter((call) => call.path !== "/templates/preview")).toHaveLength(0);
   });
 
   it("enregistre une nouvelle version avec ses champs, liens et segment", async () => {

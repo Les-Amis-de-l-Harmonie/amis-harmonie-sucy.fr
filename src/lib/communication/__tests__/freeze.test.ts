@@ -162,6 +162,9 @@ describe("gel des vagues", () => {
       frozen_hash: hash,
       status: "accepted",
     });
+    f.gmail();
+    await expect(approveWave(f.db, wave, 1, hash, NOW)).rejects.toThrow();
+    f.realTrial(wave);
     await expect(approveWave(f.db, wave, 1, "0".repeat(64), NOW)).rejects.toThrow();
     await approveWave(f.db, wave, 1, hash, NOW);
     expect(f.get("SELECT approved_hash,status FROM comm_waves WHERE id=?", wave)).toMatchObject({

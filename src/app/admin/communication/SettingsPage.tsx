@@ -30,6 +30,7 @@ import {
   formatDateTime,
   isPlausibleEmail,
 } from "./communication-client";
+import { GmailAuthFailedBanner, GmailReturnBanner, useGmailReturn } from "./GmailBanners";
 import {
   EmptyLine,
   ErrorBox,
@@ -157,7 +158,15 @@ function GmailCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        {gmail.connected ? (
+        {gmail.authFailedAt ? (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <Badge variant="destructive">Connexion à refaire</Badge>
+            <span className="text-muted-foreground">
+              {gmail.accountEmail ? `${gmail.accountEmail} : ` : ""}Google a refusé l&apos;accès le{" "}
+              {formatDateTime(gmail.authFailedAt)}.
+            </span>
+          </p>
+        ) : gmail.connected ? (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             <Badge variant="success">
               <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
@@ -185,7 +194,7 @@ function GmailCard({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          {!gmail.connected ? (
+          {!gmail.connected && !gmail.authFailedAt ? (
             gmail.configured ? (
               <Button asChild>
                 <a href={`${COMM_BASE}/gmail/connect`}>Connecter Gmail</a>
@@ -197,8 +206,10 @@ function GmailCard({
             )
           ) : (
             <>
-              <Button asChild variant="outline">
-                <a href={`${COMM_BASE}/gmail/connect`}>Reconnecter</a>
+              <Button asChild variant={gmail.authFailedAt ? "default" : "outline"}>
+                <a href={`${COMM_BASE}/gmail/connect`}>
+                  {gmail.authFailedAt ? "Connecter Gmail" : "Reconnecter"}
+                </a>
               </Button>
               <Button
                 type="button"
@@ -206,7 +217,7 @@ function GmailCard({
                 disabled={busy}
                 onClick={() => setConfirmOpen(true)}
               >
-                Déconnecter
+                Déconnecter Gmail
               </Button>
             </>
           )}
@@ -364,6 +375,7 @@ function AuditLog() {
 
 export function SettingsPage() {
   const { data, error, loading, reload, setData } = useLoad(() => commApi.settings(), "settings");
+  const [gmailReturn, closeGmailReturn] = useGmailReturn();
   const [draft, setDraft] = useState<CommSettingsInput | null>(null);
   const [confirmOn, setConfirmOn] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -447,6 +459,8 @@ export function SettingsPage() {
         title="Réglages"
         description="Le mode global décide si quelque chose peut partir. Il est vérifié côté serveur."
       />
+      <GmailReturnBanner result={gmailReturn} onClose={closeGmailReturn} />
+      <GmailAuthFailedBanner gmail={data.gmail} />
 
       <Card>
         <CardHeader className="pb-2">
@@ -457,7 +471,7 @@ export function SettingsPage() {
             value={draft.mode}
             onChange={(mode) => update("mode", mode)}
             disabled={saving}
-            gmailConnected={data.gmail.connected}
+            gmailConnected={data.gmail.connected && !data.gmail.authFailedAt}
           />
           {data.mode !== data.effectiveMode && (
             <p className="flex items-start gap-1.5 text-sm text-warning">

@@ -36,6 +36,7 @@ import {
   StatCard,
   useLoad,
 } from "./CommonParts";
+import { GmailAuthFailedBanner } from "./GmailBanners";
 import { TotalsGrid } from "./StatsView";
 
 function ModeBanner({ overview }: { overview: CommOverview }) {
@@ -168,6 +169,8 @@ const ALERT_TONES = {
 
 export function OverviewPage() {
   const { data, error, loading, reload } = useLoad(() => commApi.overview(), "overview");
+  // Les réglages ne servent qu'au bandeau Gmail : une panne ici ne bloque pas la page.
+  const settings = useLoad(() => commApi.settings(), "overview-settings");
 
   if (loading && !data) return <LoadingBlock label="Chargement de la vue d'ensemble…" />;
   if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
@@ -177,6 +180,7 @@ export function OverviewPage() {
   return (
     <div className="space-y-6">
       <PageTitle title="Vue d'ensemble" />
+      {settings.data && <GmailAuthFailedBanner gmail={settings.data.gmail} />}
       <ModeBanner overview={data} />
       <EmergencyStop mode={data.mode} onDone={reload} />
 

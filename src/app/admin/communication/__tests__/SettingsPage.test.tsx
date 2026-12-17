@@ -37,6 +37,7 @@ describe("SettingsPage", () => {
         connected: true,
         accountEmail: "communication@example.org",
         connectedAt: "2026-12-16T10:00:00Z",
+        authFailedAt: null,
       },
     });
     const calls = mockApi({

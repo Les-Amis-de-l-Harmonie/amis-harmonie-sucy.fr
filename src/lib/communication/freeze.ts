@@ -1,12 +1,13 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import type { CommSettingsRow, CommVariantRow, CommWaveRow } from "@/db/types";
 import { auditStatement } from "./audit";
+import { CommUserError } from "./errors";
 import { contentHash, frozenHash } from "./hash";
 import { rewriteLinks } from "./links";
 import { matchesSegment, parseSegment } from "./segments";
 import { normalizeEmail, validHeader } from "./settings";
 import { templateRegistry } from "./templates";
-import type { TemplateRegistry } from "./templates/types";
+import type { RenderInput, TemplateRegistry } from "./templates/types";
 import { MARKER_UNSUBSCRIBE } from "./templates/types";
 import { canonicalTimestamp } from "./time";
 import { newToken } from "./tokens";
@@ -23,15 +24,35 @@ interface Candidate {
 }
 
 function stringRecord(json: string): Record<string, string> {
-  const value: unknown = JSON.parse(json);
+  const value = configJson(json);
   if (
     !value ||
     typeof value !== "object" ||
     Array.isArray(value) ||
     Object.values(value).some((field) => typeof field !== "string")
   )
-    throw new Error("Champs ou liens invalides.");
+    throw new CommUserError(409, "Champs ou liens invalides.");
   return value as Record<string, string>;
+}
+
+function configJson(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    throw new CommUserError(409, "La configuration de la variante est invalide.");
+  }
+}
+
+function renderVariant(registry: TemplateRegistry, key: string, input: RenderInput) {
+  try {
+    return registry.renderTemplate(key, input);
+  } catch (error) {
+    // Le registre synchrone lève des erreurs de validation destinées à l'opérateur.
+    throw new CommUserError(
+      409,
+      error instanceof Error ? error.message : "Le modèle d’e-mail est invalide."
+    );
+  }
 }
 
 export async function freezeWave(
@@ -48,13 +69,17 @@ export async function freezeWave(
     )
     .bind(waveId)
     .first<CommWaveRow>();
-  if (!wave) throw new Error("Seule une vague en brouillon d’une campagne active peut être figée.");
+  if (!wave)
+    throw new CommUserError(
+      409,
+      "Seule une vague en brouillon d’une campagne active peut être figée."
+    );
   const scheduledAt = canonicalTimestamp(wave.scheduled_at);
   const deadlineAt = canonicalTimestamp(wave.deadline_at);
   if (!scheduledAt || !deadlineAt || deadlineAt <= scheduledAt)
-    throw new Error("L’échéance doit être postérieure à l’horaire d’envoi.");
+    throw new CommUserError(409, "L’échéance doit être postérieure à l’horaire d’envoi.");
   if (wave.kind !== "principale" && wave.kind !== "relance")
-    throw new Error("Type de vague inconnu.");
+    throw new CommUserError(409, "Type de vague inconnu.");
   if (wave.kind === "relance") {
     const parent = await db
       .prepare(
@@ -63,7 +88,7 @@ export async function freezeWave(
       )
       .bind(wave.parent_wave_id, wave.campaign_id)
       .first();
-    if (!parent) throw new Error("La vague de départ doit être terminée ou expirée.");
+    if (!parent) throw new CommUserError(409, "La vague de départ doit être terminée ou expirée.");
   }
   const [settings, { results: variants }, { results: candidates }] = await Promise.all([
     db.prepare("SELECT * FROM comm_settings WHERE id = 1").first<CommSettingsRow>(),
@@ -96,7 +121,7 @@ export async function freezeWave(
   const senderEmail = normalizeEmail(settings?.sender_email);
   const replyTo = normalizeEmail(settings?.reply_to);
   if (!settings || !senderEmail || !replyTo)
-    throw new Error("Les adresses des réglages Communication sont invalides.");
+    throw new CommUserError(409, "Les adresses des réglages Communication sont invalides.");
   const openPixel = settings.open_tracking_enabled === 1 ? 1 : 0;
   const versions = await Promise.all(
     variants.map(async (variant) => {
@@ -107,11 +132,11 @@ export async function freezeWave(
         !validHeader(variant.subject) ||
         !variant.subject.trim()
       ) {
-        throw new Error("L’objet ou le nom d’expéditeur est invalide.");
+        throw new CommUserError(409, "L’objet ou le nom d’expéditeur est invalide.");
       }
       const model = registry.getTemplate(variant.template_key);
-      if (!model) throw new Error("Modèle d’e-mail inconnu.");
-      const rendered = registry.renderTemplate(variant.template_key, {
+      if (!model) throw new CommUserError(409, "Modèle d’e-mail inconnu.");
+      const rendered = renderVariant(registry, variant.template_key, {
         preheader: variant.preheader,
         fields: stringRecord(variant.fields_json),
       });
@@ -119,7 +144,10 @@ export async function freezeWave(
         !rendered.html.includes(MARKER_UNSUBSCRIBE) ||
         !rendered.text.includes(MARKER_UNSUBSCRIBE)
       ) {
-        throw new Error("Le lien de désinscription est obligatoire dans le HTML et le texte.");
+        throw new CommUserError(
+          409,
+          "Le lien de désinscription est obligatoire dans le HTML et le texte."
+        );
       }
       const { html, text, links } = rewriteLinks(rendered, model, stringRecord(variant.links_json));
       const version = {
@@ -138,7 +166,7 @@ export async function freezeWave(
         ...version,
         links: links.map((link) => [link.key, link.token, link.destination]),
       });
-      return { ...version, hash, links, segment: parseSegment(JSON.parse(variant.segment_json)) };
+      return { ...version, hash, links, segment: parseSegment(configJson(variant.segment_json)) };
     })
   );
   const recipients = candidates.flatMap((contact) => {
@@ -160,7 +188,8 @@ export async function freezeWave(
         ]
       : [];
   });
-  if (!recipients.length) throw new Error("Aucun destinataire éligible pour cette vague.");
+  if (!recipients.length)
+    throw new CommUserError(409, "Aucun destinataire éligible pour cette vague.");
   const hash = await frozenHash({
     waveId,
     kind: wave.kind,
@@ -272,7 +301,7 @@ export async function freezeWave(
   ];
   const result = await db.batch(statements);
   if (result[4].meta.changes !== 1)
-    throw new Error("Le public ou le brouillon a changé. Relancez le gel.");
+    throw new CommUserError(409, "Le public ou le brouillon a changé. Relancez le gel.");
   return hash;
 }
 
@@ -318,5 +347,6 @@ export async function unfreezeWave(
     ...unfreezeStatements(db, waveId, at),
     auditStatement(db, { userId, action: "unfreeze", entity: "wave", entityId: waveId, at }, true),
   ]);
-  if (results[2].meta.changes !== 1) throw new Error("Cette vague ne peut plus être dégelée.");
+  if (results[2].meta.changes !== 1)
+    throw new CommUserError(409, "Cette vague ne peut plus être dégelée.");
 }

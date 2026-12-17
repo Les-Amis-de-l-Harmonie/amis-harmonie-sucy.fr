@@ -10,10 +10,10 @@ import { commApi, formatNumber, isPlausibleEmail } from "./communication-client"
 import { EmptyLine, ErrorBox, Field, LoadingBlock, SuccessBox, useLoad } from "./CommonParts";
 import { describeSegment } from "./CampaignContent";
 
-function VariantAudience({ variant }: { variant: Variant }) {
+function VariantAudience({ variant, campaignId }: { variant: Variant; campaignId: number }) {
   const { data, error, loading, reload } = useLoad(
-    () => commApi.segmentPreview(variant.segment),
-    `segment-${variant.id}-${JSON.stringify(variant.segment)}`
+    () => commApi.segmentPreview(variant.segment, campaignId),
+    `segment-${campaignId}-${variant.id}-${JSON.stringify(variant.segment)}`
   );
   return (
     <Card>
@@ -192,7 +192,7 @@ export function CampaignAudience({
       ) : (
         <div className="space-y-3">
           {campaign.variants_.map((variant) => (
-            <VariantAudience key={variant.id} variant={variant} />
+            <VariantAudience key={variant.id} variant={variant} campaignId={campaign.id} />
           ))}
         </div>
       )}

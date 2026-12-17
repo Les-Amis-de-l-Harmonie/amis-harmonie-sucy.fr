@@ -46,14 +46,15 @@ export async function communicationStats(
     readCommSettings(db),
     query<{
       name: string;
+      campaignName: string;
       variant: number;
       status: string | null;
       count: number;
       measurable: number;
     }>(`SELECT
-      va.name,v.variant_id AS variant,s.status,count(s.id) AS count,
+      va.name,c.name AS campaignName,v.variant_id AS variant,s.status,count(s.id) AS count,
       count(CASE WHEN s.status='accepted' AND s.open_token IS NOT NULL THEN 1 END) AS measurable
-      ${fromVersion} JOIN comm_variants va ON va.id=v.variant_id LEFT JOIN comm_sends s ON s.wave_version_id=v.id
+      ${fromVersion} JOIN comm_campaigns c ON c.id=w.campaign_id JOIN comm_variants va ON va.id=v.variant_id LEFT JOIN comm_sends s ON s.wave_version_id=v.id
       WHERE ${where} GROUP BY v.variant_id,s.status ORDER BY va.priority,va.name`),
     query<{
       variant: number;
@@ -97,7 +98,7 @@ export async function communicationStats(
   ]);
   const totals = emptySendTotals();
   const byVariant = new Map<number, CommStats["byVariant"][number]>();
-  const byLink = new Map<number, CommStats["byLink"][number]>();
+  const byLink = new Map<string, CommStats["byLink"][number]>();
   const daily = new Map<string, CommStats["daily"][number]>();
   const tracking = settings.openTrackingEnabled;
   let measurable = 0;
@@ -114,6 +115,7 @@ export async function communicationStats(
   for (const row of sends) {
     const variant = byVariant.get(row.variant) ?? {
       variantName: row.name,
+      campaignName: row.campaignName,
       totals: emptySendTotals(),
       clicksFiltered: 0,
       opensDetected: tracking ? 0 : null,
@@ -137,7 +139,7 @@ export async function communicationStats(
     measurable += row.measurable;
   }
   for (const row of clicks) {
-    const link = byLink.get(row.id) ?? {
+    const link = byLink.get(row.linkKey) ?? {
       label: row.label,
       linkKey: row.linkKey,
       raw: 0,
@@ -145,7 +147,7 @@ export async function communicationStats(
     };
     link.raw += row.raw;
     link.filtered += row.filtered;
-    byLink.set(row.id, link);
+    byLink.set(row.linkKey, link);
     const variant = byVariant.get(row.variant);
     if (variant) variant.clicksFiltered += row.filtered;
     if (row.day) dayRow(row.day).clicksFiltered += row.filtered;

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { Trash2 } from "lucide-react";
+import type { SuppressionList } from "@/lib/communication/api-types";
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
 import { Card, CardContent } from "@/app/components/ui/card";
@@ -21,7 +22,6 @@ import {
   commApi,
   formatDateTime,
   isPlausibleEmail,
-  type SuppressionItem,
 } from "./communication-client";
 import {
   EmptyLine,
@@ -51,7 +51,7 @@ export function SuppressionsPanel() {
   const [addError, setAddError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const [toRemove, setToRemove] = useState<SuppressionItem | null>(null);
+  const [toRemove, setToRemove] = useState<SuppressionList["items"][number] | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
 

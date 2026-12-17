@@ -205,7 +205,7 @@ describe("Oppositions", () => {
     const calls = mockApi({
       "GET /contacts": list,
       "GET /suppressions": suppressions,
-      "DELETE /suppressions/paul%40example.com": { ok: true },
+      "POST /suppressions/remove": { ok: true },
     });
     render(<ContactsPage />);
 
@@ -218,7 +218,11 @@ describe("Oppositions", () => {
     await user.click(within(dialog).getByRole("button", { name: "Oui, retirer l'opposition" }));
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0].path).toBe("/suppressions/paul%40example.com");
+    expect(writes(calls)[0]).toMatchObject({
+      path: "/suppressions/remove",
+      method: "POST",
+      body: { email: "paul@example.com" },
+    });
   });
 
   it("ajoute une opposition manuelle", async () => {

@@ -684,6 +684,8 @@ export interface CommTestSendRow {
   wave_version_id: number | null;
   content_hash: string;
   frozen_hash: string;
+  transport: string;
+  trial_id: string | null;
   recipient: string;
   status: string;
   provider_message_id: string | null;

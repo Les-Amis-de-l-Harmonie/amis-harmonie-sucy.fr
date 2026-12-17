@@ -1,5 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import type { SegmentDefinition, SegmentPreview } from "./api-types";
+import { CommUserError } from "./errors";
 
 const keys = ["tagsAll", "tagsAny", "tagsNone"] as const;
 
@@ -10,7 +11,7 @@ export function parseSegment(value: unknown): SegmentDefinition {
     Array.isArray(value) ||
     Object.keys(value).some((key) => !keys.some((allowed) => key === allowed))
   ) {
-    throw new Error("Le segment n’est pas valide.");
+    throw new CommUserError(409, "Le segment n’est pas valide.");
   }
   const object = value as Record<string, unknown>;
   const segment: SegmentDefinition = {};
@@ -18,7 +19,7 @@ export function parseSegment(value: unknown): SegmentDefinition {
     const tags = object[key];
     if (tags === undefined) continue;
     if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== "string" || !tag.trim())) {
-      throw new Error("Les étiquettes du segment ne sont pas valides.");
+      throw new CommUserError(409, "Les étiquettes du segment ne sont pas valides.");
     }
     segment[key] = [...new Set(tags as string[])];
   }
@@ -33,7 +34,11 @@ export function matchesSegment(tags: ReadonlySet<string>, segment: SegmentDefini
   );
 }
 
-export async function previewSegment(db: D1Database, input: unknown): Promise<SegmentPreview> {
+export async function previewSegment(
+  db: D1Database,
+  input: unknown,
+  campaignId?: number
+): Promise<SegmentPreview> {
   const segment = parseSegment(input);
   const { results } = await db
     .prepare(
@@ -47,9 +52,11 @@ export async function previewSegment(db: D1Database, input: unknown): Promise<Se
     AND (json_array_length(?2) = 0 OR EXISTS (SELECT 1 FROM json_each(?2) j JOIN comm_contact_tags t
       ON t.tag = j.value WHERE t.contact_id = c.id))
     AND NOT EXISTS (SELECT 1 FROM json_each(?) j JOIN comm_contact_tags t
-      ON t.tag = j.value WHERE t.contact_id = c.id) ORDER BY c.email_normalized`
+      ON t.tag = j.value WHERE t.contact_id = c.id)
+    AND NOT EXISTS (SELECT 1 FROM comm_campaign_exclusions x WHERE x.campaign_id=?4 AND x.email_normalized=c.email_normalized)
+    ORDER BY c.email_normalized`
     )
-    .bind(...keys.map((key) => JSON.stringify(segment[key] ?? [])))
+    .bind(...keys.map((key) => JSON.stringify(segment[key] ?? [])), campaignId ?? null)
     .all<{ email: string; first_name: string | null; consent: number; suppressed: number }>();
   const preview: SegmentPreview = {
     matched: results.length,

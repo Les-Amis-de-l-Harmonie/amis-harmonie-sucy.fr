@@ -167,7 +167,29 @@ function VersionPreviewDialog({
   );
 }
 
-function WaveCard({ summary, onChanged }: { summary: WaveSummary; onChanged: () => void }) {
+/**
+ * Libellé d'une action. Sans Gmail connecté (ou en mode Désactivé), l'essai est simulé : rien
+ * n'est envoyé et il ne suffit pas pour approuver.
+ */
+function actionLabel(action: WaveAction, realTest: boolean): string {
+  if (action === "test" && !realTest) return "Essai simulé (rien n'est envoyé)";
+  return ACTION_LABELS[action];
+}
+
+const APPROVAL_BLOCKED_MESSAGE =
+  "Un essai réel doit avoir été reçu sur l'adresse d'essai. Connectez Gmail (Réglages), envoyez l'essai, vérifiez-le dans la boîte, puis approuvez.";
+
+function WaveCard({
+  summary,
+  parentName,
+  realTest,
+  onChanged,
+}: {
+  summary: WaveSummary;
+  parentName: string | null;
+  realTest: boolean;
+  onChanged: () => void;
+}) {
   const { data, error, loading, reload, setData } = useLoad(
     () => commApi.wave(summary.id),
     `wave-${summary.id}-${summary.status}`
@@ -235,6 +257,11 @@ function WaveCard({ summary, onChanged }: { summary: WaveSummary; onChanged: () 
               {summary.name}
               <WaveStatusBadge status={status} />
             </p>
+            {summary.kind === "relance" && (
+              <p className="text-xs text-muted-foreground">
+                Relance de « {parentName ?? "vague principale inconnue"} »
+              </p>
+            )}
             <p className="text-sm text-muted-foreground">
               Envoi : {formatDateTime(wave?.scheduledAt ?? summary.scheduledAt)}
             </p>
@@ -281,7 +308,11 @@ function WaveCard({ summary, onChanged }: { summary: WaveSummary; onChanged: () 
                 <dd>
                   {wave.testedAt ? (
                     wave.testedMatches ? (
-                      <Badge variant="success">Réussi, même empreinte</Badge>
+                      wave.testedReal ? (
+                        <Badge variant="success">Réel, reçu : même empreinte</Badge>
+                      ) : (
+                        <Badge variant="warning">Simulé : ne suffit pas</Badge>
+                      )
                     ) : (
                       <Badge variant="warning">Périmé : à refaire</Badge>
                     )
@@ -424,15 +455,24 @@ function WaveCard({ summary, onChanged }: { summary: WaveSummary; onChanged: () 
                   variant={
                     action === "approve" ? "default" : action === "cancel" ? "outline" : "secondary"
                   }
-                  disabled={busy !== null || loading}
+                  disabled={busy !== null || loading || (action === "approve" && !wave?.testedReal)}
                   onClick={() => (needsConfirm ? setConfirm(action) : void run(action))}
                 >
                   <Icon className="mr-1.5 h-4 w-4" aria-hidden="true" />
-                  {busy === action ? "En cours…" : ACTION_LABELS[action]}
+                  {busy === action ? "En cours…" : actionLabel(action, realTest)}
                 </Button>
               );
             })}
           </div>
+        )}
+        {status === "tested" && wave && !wave.testedReal && (
+          <p
+            role="note"
+            data-testid="approval-blocked"
+            className="rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200"
+          >
+            {APPROVAL_BLOCKED_MESSAGE}
+          </p>
         )}
         {actionError && <ErrorBox message={actionError} />}
         {message && <SuccessBox message={message} />}
@@ -461,7 +501,7 @@ function WaveCard({ summary, onChanged }: { summary: WaveSummary; onChanged: () 
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy !== null}>Annuler</AlertDialogCancel>
             <AlertDialogAction
-              disabled={busy !== null || !wave?.frozenHash}
+              disabled={busy !== null || !wave?.frozenHash || !wave?.testedReal}
               onClick={(event) => {
                 event.preventDefault();
                 void run("approve");
@@ -519,6 +559,10 @@ export function CampaignValidation({
   campaign: CampaignDetail;
   onChange: () => void;
 }) {
+  const settings = useLoad(() => commApi.settings(), "validation-settings");
+  const gmail = settings.data?.gmail;
+  const realTest =
+    !!gmail?.connected && !gmail.authFailedAt && settings.data?.effectiveMode !== "off";
   if (campaign.waves_.length === 0) {
     return <EmptyLine>Aucune vague à valider. Créez-en une dans l&apos;onglet Planning.</EmptyLine>;
   }
@@ -529,7 +573,13 @@ export function CampaignValidation({
         part sans votre clic d&apos;approbation.
       </p>
       {campaign.waves_.map((wave) => (
-        <WaveCard key={wave.id} summary={wave} onChanged={onChange} />
+        <WaveCard
+          key={wave.id}
+          summary={wave}
+          parentName={campaign.waves_.find((item) => item.id === wave.parentWaveId)?.name ?? null}
+          realTest={realTest}
+          onChanged={onChange}
+        />
       ))}
     </div>
   );

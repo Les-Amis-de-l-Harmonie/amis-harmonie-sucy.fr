@@ -134,6 +134,7 @@ Note that `public/**` **is** served in production via the `ASSETS` binding, and
 | `npm run release`                                                    | Build + deploy to production                  |
 | `npx wrangler d1 migrations create amis-harmonie-db "<description>"` | New migration file                            |
 | `npx wrangler d1 migrations apply amis-harmonie-db --local`          | Apply migrations locally                      |
+| `node scripts/communication-import.mjs --file payload.json` | Communication: simulation par défaut, `--sync-reservations`, `--apply`, `--remote` explicites ; secrets Worker Gmail : `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `COMM_TOKEN_KEY` (32 octets en base64). |
 | `npx wrangler d1 migrations apply amis-harmonie-db --remote`         | Apply migrations to **production**            |
 | `npx wrangler d1 migrations list amis-harmonie-db --remote`          | List migrations pending in production         |
 
@@ -171,7 +172,7 @@ src/
     types.ts            # All DB entity interfaces and unions
     seed-local.sql      # Local-only seed data — never run against --remote
   lib/                  # 15 modules (see below)
-migrations/             # 14 files — SOURCE OF TRUTH for the schema
+migrations/             # 23 files — SOURCE OF TRUTH for the schema
 public/                 # Served in production via the ASSETS binding
 types/                  # rw.d.ts, vite.d.ts, css.d.ts
 ```
@@ -293,7 +294,8 @@ Automatic e-mails (migration 0019): the Worker default export in `src/worker.tsx
 `scheduled` handler that routes on the exact `controller.cron` string
 (`src/lib/communication/scheduled.ts`): `0 9 * * *` ⇒ `runScheduledTick` from
 `src/lib/notifications/scheduled.ts` (presence reminders), `*/5 * * * *` ⇒ the campaign engine
-of the Communication module (see `docs/communication.md`), anything else ⇒ nothing. **Never
+of the Communication module (maintenance even in `off`; sends require mode `on` and a due wave
+with a successful real Gmail trial), anything else ⇒ no task, log the received cron expression. **Never
 make the reminders run on another cron string.** Presence reminders are gated by
 `notification_settings.presence_reminders_mode` (`off` by default; a missing row, an unknown
 value, a read error or `test` without a valid test address all mean `off`). **Never add an
@@ -442,8 +444,8 @@ for schema-altering SQL.**
 5. Update `src/db/types.ts`, and `src/db/schema.sql` if you touched structure
 
 Migrations are **append-only** — never edit one that has already been applied. Guard
-with `IF NOT EXISTS` / `IF EXISTS`. Current state: 22 migrations, latest
-`0022_add_communication.sql`.
+with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 23 migrations, latest
+`0023_require_real_communication_trials.sql`.
 
 > **`migrations/` is authoritative. `src/db/schema.sql` is a stale reference — do not
 > use it to confirm that a table or column exists.** See §6.

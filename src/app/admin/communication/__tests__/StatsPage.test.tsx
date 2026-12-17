@@ -41,6 +41,7 @@ describe("StatsView", () => {
           byVariant: [
             {
               variantName: "Clubs",
+              campaignName: "Sucy Dansant 2027",
               totals: totals({ accepted: 50 }),
               clicksFiltered: 12,
               opensDetected: 9,
@@ -60,6 +61,17 @@ describe("StatsView", () => {
     });
     expect(chart.tagName.toLowerCase()).toBe("svg");
     expect(chart.querySelectorAll("polyline").length).toBe(2);
+  });
+
+  it("affiche la campagne à côté de la version quand aucune campagne n'est filtrée", () => {
+    render(<StatsView stats={stats()} showCampaign />);
+    const row = screen.getByText("Clubs").closest("tr") as HTMLElement;
+    expect(within(row).getByText("Sucy Dansant 2027")).toBeInTheDocument();
+  });
+
+  it("n'affiche pas la campagne quand une campagne est choisie", () => {
+    render(<StatsView stats={stats()} />);
+    expect(screen.queryByText("Sucy Dansant 2027")).toBeNull();
   });
 
   it("liste les visites par lien de relais", () => {

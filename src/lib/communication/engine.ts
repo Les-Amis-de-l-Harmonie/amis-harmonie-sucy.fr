@@ -1,6 +1,7 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
 import { logger } from "@/lib/logger";
 import { personalize } from "./links";
+import { GmailRefreshAuthError } from "./gmail";
 import { buildRawMime } from "./mime";
 import type { MimeInput } from "./mime";
 import { purgeCommunication } from "./purge";
@@ -9,6 +10,7 @@ import {
   claimNextSend,
   expireWaves,
   finishQueues,
+  hasDueWave,
   pauseAfterAuthFailure,
   startDueWaves,
 } from "./queue";
@@ -20,7 +22,7 @@ import type { MailResult, MailTransport } from "./transport";
 
 export interface CampaignEngineOptions {
   transport: MailTransport;
-  getAccessToken: () => Promise<string | null>;
+  getAccessToken: (connectedAt: string | null) => Promise<string | null>;
   gmailConfigured?: boolean;
   clock?: () => Date;
 }
@@ -114,18 +116,20 @@ export async function runCampaignTick(
   const settings = await readCommSettings(db, options.gmailConfigured === true);
   if (settings.effectiveMode !== "on" || !inWindow(now, settings.windowStart, settings.windowEnd))
     return;
+  if (!(await hasDueWave(db, now.toISOString()))) return;
 
   const connectedAt = settings.gmail.connectedAt;
-  let accessToken: string | null = null;
+  let accessToken: string | null;
   try {
-    accessToken = await options.getAccessToken();
-  } catch {
-    /* Incident OAuth : fermer la file sans réserver de ligne. */
-  }
-  if (!accessToken) {
-    await pauseAfterAuthFailure(db, clock().toISOString(), connectedAt);
+    accessToken = await options.getAccessToken(connectedAt);
+  } catch (error) {
+    if (error instanceof GmailRefreshAuthError) {
+      await pauseAfterAuthFailure(db, clock().toISOString(), connectedAt);
+    }
+    // Panne transitoire : ne réserver aucune ligne et ne pas bloquer la connexion.
     return;
   }
+  if (!accessToken) return;
   await startDueWaves(db, clock().toISOString());
 
   let refused = 0;

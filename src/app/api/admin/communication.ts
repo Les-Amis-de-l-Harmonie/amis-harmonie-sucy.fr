@@ -3,9 +3,11 @@ import { isAdmin } from "@/db/types";
 import { verifySession } from "@/app/api/auth";
 import { logger } from "@/lib/logger";
 import { communicationOperator } from "@/lib/communication/access";
+import { CommUserError } from "@/lib/communication/errors";
+import { readGmailConfig } from "@/lib/communication/gmail-secrets";
 import { listTemplates } from "@/lib/communication/templates";
 import {
-  changeSuppression,
+  addSuppression,
   deleteSegment,
   getContact,
   handleSegmentPreview,
@@ -13,7 +15,10 @@ import {
   listSegments,
   listSuppressions,
   patchContact,
+  removeSuppression,
   saveSegment,
+  searchContacts,
+  searchSuppressions,
   setContactConsent,
 } from "./communication/audience";
 import {
@@ -45,9 +50,9 @@ import {
 import { importCommunication, syncReservations } from "./communication/imports";
 import { actOnWave, deleteWave, saveWave, waveActions } from "./communication/waves";
 import { getWave, wavePreview, waveRecipients } from "./communication/waves-read";
+import { startGmail, finishGmail, disconnectGmail } from "./communication/gmail-oauth";
 
 const base = "/api/admin/communication/";
-const gmailLater = "La connexion Gmail sera disponible dans une prochaine version.";
 
 type Handler = (ctx: CommRequest, captures: string[]) => unknown | Promise<unknown>;
 type Methods = Record<string, Handler>;
@@ -56,7 +61,8 @@ const routes: [RegExp, Methods][] = [
   [/^settings$/, { GET: settings, PUT: saveSettings }],
   [/^stop$/, { POST: emergencyStop }],
   [/^overview$/, { GET: overview }],
-  [/^contacts$/, { GET: listContacts }],
+  [/^contacts$/, { GET: (ctx) => listContacts(ctx) }],
+  [/^contacts\/search$/, { POST: searchContacts }],
   [
     /^contacts\/(\d+)$/,
     {
@@ -65,11 +71,9 @@ const routes: [RegExp, Methods][] = [
     },
   ],
   [/^contacts\/(\d+)\/consent$/, { POST: (c, [id]) => setContactConsent(c, idString(id)) }],
-  [/^suppressions$/, { GET: listSuppressions, POST: (c) => changeSuppression(c) }],
-  [
-    /^suppressions\/([^/]+)$/,
-    { DELETE: (c, [address]) => changeSuppression(c, decodeAddress(address)) },
-  ],
+  [/^suppressions$/, { GET: (ctx) => listSuppressions(ctx), POST: addSuppression }],
+  [/^suppressions\/search$/, { POST: searchSuppressions }],
+  [/^suppressions\/remove$/, { POST: removeSuppression }],
   [/^import$/, { POST: importCommunication }],
   [/^sync-reservations$/, { POST: syncReservations }],
   [/^segments$/, { GET: listSegments, POST: (c) => saveSegment(c) }],
@@ -136,20 +140,10 @@ const routes: [RegExp, Methods][] = [
   [/^calendar$/, { GET: calendar }],
   [/^stats$/, { GET: stats }],
   [/^audit$/, { GET: auditLog }],
-  [/^gmail\/(?:connect|callback)$/, { GET: unavailableGmail }],
-  [/^gmail\/disconnect$/, { POST: unavailableGmail }],
+  [/^gmail\/connect$/, { GET: startGmail }],
+  [/^gmail\/callback$/, { GET: (ctx) => finishGmail(ctx) }],
+  [/^gmail\/disconnect$/, { POST: (ctx) => disconnectGmail(ctx) }],
 ];
-
-function unavailableGmail(): never {
-  throw new ApiError(503, gmailLater);
-}
-function decodeAddress(raw: string): string {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    throw new ApiError(400, "Adresse e-mail invalide.");
-  }
-}
 
 export async function handleCommunicationApi(request: Request): Promise<Response> {
   try {
@@ -178,18 +172,20 @@ export async function handleCommunicationApi(request: Request): Promise<Response
       userId,
       now,
       at: now.toISOString(),
+      sessionId: user.sessionId,
+      gmail: readGmailConfig(env),
     };
     for (const [pattern, methods] of routes) {
       const matches = pattern.exec(path);
       if (!matches) continue;
       const handler = Object.hasOwn(methods, request.method) ? methods[request.method] : undefined;
-      return handler
-        ? json(await handler(ctx, matches.slice(1)))
-        : json({ error: "Méthode non autorisée." }, 405);
+      if (!handler) return json({ error: "Méthode non autorisée." }, 405);
+      const result = await handler(ctx, matches.slice(1));
+      return result instanceof Response ? result : json(result);
     }
     return json({ error: "Route de communication inconnue." }, 404);
   } catch (error) {
-    if (error instanceof ApiError) return json({ error: error.message }, error.status);
+    if (error instanceof CommUserError) return json({ error: error.message }, error.status);
     if (error instanceof Error && /UNIQUE constraint failed/.test(error.message)) {
       return json(
         { error: "Cette valeur est déjà utilisée (priorité de variante ou lien de relais)." },

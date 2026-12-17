@@ -24,7 +24,8 @@ describe("MIME des campagnes", () => {
     expect(mime).toContain("Content-Type: multipart/alternative");
     expect(mime).toContain("Content-Type: text/plain; charset=UTF-8");
     expect(mime).toContain("Content-Type: text/html; charset=UTF-8");
-    expect(mime).toContain(`List-Unsubscribe: <${input.unsubscribeUrl}>\r\n`);
+    expect(mime).toContain(`List-Unsubscribe:\r\n <${input.unsubscribeUrl}>\r\n`);
+    expect(Math.max(...mime.split("\r\n").map((line) => line.length))).toBeLessThanOrEqual(78);
     expect(mime).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n");
     const subject = mime.split("Subject: ")[1].split("\r\nList-Unsubscribe:")[0];
     expect(

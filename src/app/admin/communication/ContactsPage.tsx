@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { Badge } from "@/app/components/ui/badge";
 import { Input } from "@/app/components/ui/input";
-import type { ContactSummary } from "@/lib/communication/api-types";
+import type { ContactSearchInput, ContactSummary } from "@/lib/communication/api-types";
 import {
   CONSENT_STATE_LABELS,
   SUPPRESSION_LABELS,
@@ -50,7 +50,13 @@ function ContactsList() {
   const [knownTags, setKnownTags] = useState<string[]>([]);
 
   const { data, error, loading, reload } = useLoad(
-    () => commApi.contacts({ q: debounced, tag, consent, page }),
+    () =>
+      commApi.contacts({
+        q: debounced,
+        tag,
+        consent: (consent || undefined) as ContactSearchInput["consent"],
+        page,
+      }),
     `contacts-${debounced}-${tag}-${consent}-${page}`
   );
 

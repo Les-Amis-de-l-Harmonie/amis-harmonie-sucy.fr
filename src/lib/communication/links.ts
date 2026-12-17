@@ -1,4 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { CommUserError } from "./errors";
 import { validHeader } from "./settings";
 import { newToken } from "./tokens";
 import { parisTime } from "./time";
@@ -59,7 +60,7 @@ export function rewriteLinks(
   const declarations = new Map(model.links.map((link) => [link.key, link]));
   for (const [key, value] of Object.entries(values)) {
     if (!declarations.has(key) || !templateDestination(value))
-      throw new Error("Une destination de lien est invalide.");
+      throw new CommUserError(409, "Une destination de lien est invalide.");
   }
   const keys = new Set([
     ...rendered.linkKeys,
@@ -69,7 +70,8 @@ export function rewriteLinks(
     const spec = declarations.get(key);
     const destination =
       spec && templateDestination(Object.hasOwn(values, key) ? values[key] : spec.defaultUrl);
-    if (!destination) throw new Error("Une destination de lien est invalide ou manquante.");
+    if (!destination)
+      throw new CommUserError(409, "Une destination de lien est invalide ou manquante.");
     const https = httpsDestination(destination);
     const token = tracked && https ? newToken() : null;
     const url = token ? `${COMM_ORIGIN}/m/c/${token}` : destination;
@@ -78,7 +80,7 @@ export function rewriteLinks(
     text = text.replaceAll(linkMarker(key), () => url);
   }
   if (html.includes("{{link:") || text.includes("{{link:"))
-    throw new Error("Le message contient un marqueur de lien non résolu.");
+    throw new CommUserError(409, "Le message contient un marqueur de lien non résolu.");
   return { html, text, links };
 }
 
@@ -101,14 +103,32 @@ export function personalize(
   return { html: replace(content.html, pixel), text: replace(content.text, ""), unsubscribeUrl };
 }
 
-export function recordClick(db: D1Database, linkId: number, request: Request, now: Date) {
+export function isFilteredClick(request: Request): boolean {
   const agent = request.headers.get("user-agent") ?? "";
-  const filtered = Number(
+  return (
     request.method === "GET" &&
-      !/bot\b|crawler|spider|scanner|barracuda|proofpoint|mimecast|safelinks|urlscan|curl\/|wget\//i.test(
-        agent
-      )
+    !/bot\b|crawler|spider|scanner|barracuda|proofpoint|mimecast|safelinks|urlscan|curl\/|wget\//i.test(
+      agent
+    )
   );
+}
+
+export function restoreDestinations(
+  content: TemplatePreview,
+  links: { token: string; destination_url: string }[]
+): TemplatePreview {
+  let { html, text } = content;
+  for (const link of links) {
+    const trackingUrl = `${COMM_ORIGIN}/m/c/${link.token}`;
+    const destination = httpsDestination(link.destination_url) ?? COMM_ORIGIN;
+    html = html.replaceAll(trackingUrl, () => escapeAttribute(destination));
+    text = text.replaceAll(trackingUrl, () => destination);
+  }
+  return { html, text };
+}
+
+export function recordClick(db: D1Database, linkId: number, request: Request, now: Date) {
+  const filtered = Number(isFilteredClick(request));
   return db
     .prepare(
       `INSERT INTO comm_link_clicks_daily (link_id, day, raw_count, filtered_count)

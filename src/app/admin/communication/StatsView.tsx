@@ -180,7 +180,14 @@ export function mergeLinks(links: CommStats["byLink"]): CommStats["byLink"] {
   return [...merged.values()];
 }
 
-export function StatsView({ stats }: { stats: CommStats }) {
+export function StatsView({
+  stats,
+  showCampaign = false,
+}: {
+  stats: CommStats;
+  /** Vrai quand aucune campagne n'est filtrée : deux campagnes peuvent avoir des versions homonymes. */
+  showCampaign?: boolean;
+}) {
   const links = mergeLinks(stats.byLink);
   return (
     <div className="space-y-5" data-testid="stats-view">
@@ -224,8 +231,18 @@ export function StatsView({ stats }: { stats: CommStats }) {
                 </thead>
                 <tbody>
                   {stats.byVariant.map((row) => (
-                    <tr key={row.variantName} className="border-b border-border last:border-0">
-                      <td className="px-2 py-2 font-medium">{row.variantName}</td>
+                    <tr
+                      key={`${row.campaignName}|${row.variantName}`}
+                      className="border-b border-border last:border-0"
+                    >
+                      <td className="px-2 py-2 font-medium">
+                        {row.variantName}
+                        {showCampaign && (
+                          <span className="block text-xs font-normal text-muted-foreground">
+                            {row.campaignName}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-2 py-2 text-right tabular-nums">
                         {formatNumber(row.totals.accepted)}
                       </td>

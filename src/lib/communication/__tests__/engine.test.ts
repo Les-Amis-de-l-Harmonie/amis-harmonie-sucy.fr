@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Buffer } from "node:buffer";
 import { runCampaignTick } from "../engine";
 import { freezeWave } from "../freeze";
+import { GmailRefreshAuthError } from "../gmail";
 import { purgeCommunication } from "../purge";
 import { resolveSend } from "../transitions";
 import { classifyGmail } from "../transport";
@@ -37,11 +38,33 @@ beforeEach(async () => {
   w = f.wave(campaign);
   await freezeWave(f.db, w, 1, NOW);
   f.exec("UPDATE comm_waves SET status='approved', approved_hash=frozen_hash");
+  f.realTrial(w);
   f.gmail();
 });
 afterEach(() => f.sqlite.close());
 
 describe("passage des campagnes", () => {
+  it("en mode off, même une vague due et essayée réellement ne provoque aucun appel", async () => {
+    f.exec("UPDATE comm_settings SET mode='off'");
+    const send = vi.fn();
+    const token = vi.fn();
+    await tick(send, token);
+    expect(token).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(f.get("SELECT status FROM comm_waves WHERE id=?", w)?.status).toBe("approved");
+  });
+  it("ne rafraîchit le jeton qu’en présence d’une vague due et essayée réellement", async () => {
+    const send = vi.fn();
+    const token = vi.fn().mockResolvedValue("test-token");
+    f.exec("UPDATE comm_waves SET scheduled_at='2027-01-15T18:00:00.000Z'");
+    await tick(send, token);
+    f.exec("UPDATE comm_waves SET scheduled_at='2027-01-15T10:00:00.000Z',status='running'");
+    f.exec("UPDATE comm_test_sends SET transport='simulated'");
+    await tick(send, token);
+    expect(token).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(f.get("SELECT COUNT(*) AS n FROM comm_sends WHERE status='pending'")?.n).toBe(3);
+  });
   it("deux passages concurrents ne réservent jamais le même destinataire", async () => {
     const send = vi.fn().mockResolvedValue(accepted);
     await Promise.all([tick(send), tick(send)]);
@@ -99,11 +122,25 @@ describe("passage des campagnes", () => {
 
   it("un 401 à l’obtention du jeton marque l’authentification et met en pause sans toucher la file", async () => {
     const before = f.all("SELECT * FROM comm_sends");
-    const send = await tick(undefined, vi.fn().mockRejectedValue({ status: 401 }));
+    const send = await tick(undefined, vi.fn().mockRejectedValue(new GmailRefreshAuthError()));
     expect(send).not.toHaveBeenCalled();
     expect(f.get("SELECT auth_failed_at FROM comm_gmail_credentials")?.auth_failed_at).toBe(AT);
     expect(f.get("SELECT status FROM comm_waves")?.status).toBe("paused");
     expect(f.all("SELECT * FROM comm_sends")).toEqual(before);
+  });
+
+  it("saute un passage sans mettre la connexion en défaut si le jeton est indisponible", async () => {
+    const before = f.all("SELECT * FROM comm_sends");
+    for (const token of [
+      vi.fn().mockResolvedValue(null),
+      vi.fn().mockRejectedValue(new Error("Réseau indisponible")),
+    ]) {
+      const send = await tick(undefined, token);
+      expect(send).not.toHaveBeenCalled();
+      expect(f.get("SELECT auth_failed_at FROM comm_gmail_credentials")?.auth_failed_at).toBeNull();
+      expect(f.get("SELECT status FROM comm_waves")?.status).toBe("approved");
+      expect(f.all("SELECT * FROM comm_sends")).toEqual(before);
+    }
   });
 
   it("un 401 après réservation repasse la ligne en attente et verrouille le mode on", async () => {

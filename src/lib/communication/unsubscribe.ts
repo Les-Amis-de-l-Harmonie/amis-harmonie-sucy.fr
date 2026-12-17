@@ -41,8 +41,8 @@ export function unsubscribeStatements(
       .bind(proof.token, at),
     db
       .prepare(
-        `UPDATE free_reservations SET newsletter_opt_in=0, unsubscribed_at=?2, updated_at=?2
-      WHERE email_normalized IN (${address}) AND (newsletter_opt_in<>0 OR unsubscribed_at IS NULL)`
+        `UPDATE free_reservations SET newsletter_opt_in=0, unsubscribed_at=?2, updated_at=datetime('now')
+      WHERE email_normalized IN (${address}) AND newsletter_opt_in=1`
       )
       .bind(proof.token, at),
   ];

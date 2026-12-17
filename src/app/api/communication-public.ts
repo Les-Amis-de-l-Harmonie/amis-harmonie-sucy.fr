@@ -1,6 +1,11 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { logger } from "@/lib/logger";
-import { COMM_ORIGIN, httpsDestination, recordClick } from "@/lib/communication/links";
+import {
+  COMM_ORIGIN,
+  httpsDestination,
+  isFilteredClick,
+  recordClick,
+} from "@/lib/communication/links";
 import { readPreferences, recordOpen, savePreferences } from "@/lib/communication/preferences";
 import { parisTime } from "@/lib/communication/time";
 import { isPublicToken } from "@/lib/communication/tokens";
@@ -205,7 +210,7 @@ export async function handleCampaignRelay(
       .bind(slug)
       .first<{ id: number; relay_target_url: string | null }>();
     if (!structure) return redirect(home);
-    if (request.method === "GET")
+    if (isFilteredClick(request))
       background(
         cf,
         db

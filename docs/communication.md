@@ -14,7 +14,7 @@ des pages `/admin/communication/*`.
   `communication@amis-harmonie-sucy.fr`, OAuth « Interne ». `Reply-To` :
   `maxime@amis-harmonie-sucy.fr`. Nom d'expéditeur choisi par variante ; défaut
   « Les Amis de l'Harmonie de Sucy-en-Brie ». Le transport est derrière une interface
-  (`MailTransport`) : simulé tant que Gmail n'est pas connecté.
+  (`MailTransport`). Seul un essai explicite peut être simulé si Gmail n'est pas connecté.
 - **Mode global** `off | test | on`, **off par défaut**, vérifié côté serveur, fail-closed
   (ligne absente, valeur inconnue, Gmail non connecté pour `on` ⇒ `off`).
   - `off` : rien ne part, ni essai ni vague.
@@ -24,7 +24,8 @@ des pages `/admin/communication/*`.
 - **Accès** : table `comm_operators` (droit nominatif). Au départ, seul le compte de Maxime.
   Le lien de navigation est affiché aux `SUPER_ADMIN`, mais chaque page et chaque API vérifie
   l'appartenance à `comm_operators` (sinon 403 / page « Accès réservé »).
-- **Aucune approbation automatique.** Une vague n'est approuvée que par un clic d'opérateur.
+- **Aucune approbation automatique.** Une vague n'est approuvée que par un clic d'opérateur,
+  après un essai réel réussi pour toutes les versions figées.
 - **Pixel d'ouverture** : construit, **désactivé par défaut** (réglage global) et inséré
   uniquement pour les contacts ayant un consentement `tracking` actif au moment du gel.
 - **Clics** : comptés de façon agrégée par lien et par jour, sans identifiant de personne,
@@ -85,9 +86,13 @@ Statuts en base : `draft, frozen, tested, approved, running, paused, blocked, do
   rend le HTML et le texte, réécrit les liens, crée `comm_wave_versions`, `comm_links`,
   `comm_sends(status='pending')` et l'empreinte SHA-256 de
   `{versions (hash), adresses triées, scheduled_at, deadline_at, expéditeur, reply_to}`.
-- **Essai** : envoie chaque version au destinataire d'essai avec des jetons factices, objet
-  préfixé `[ESSAI]`. Réussite de toutes les versions ⇒ `tested_hash = frozen_hash`.
-- **Approuver** : opérateur, exige `tested_hash = frozen_hash`. Enregistre `approved_hash`.
+- **Essai** : envoie chaque version au seul destinataire d'essai des réglages (modes `test`/`on`),
+  liens directs, jetons personnels factices, objet `[ESSAI]`. Réussite de toutes les versions ⇒
+  `tested_hash = frozen_hash`. Le transport et l'identifiant du même essai sont enregistrés par version.
+- **Approuver** : opérateur, exige `tested_hash = frozen_hash` et `testedReal`, c'est-à-dire toutes
+  les versions acceptées pour cette empreinte **dans le même essai Gmail**. Le moteur vérifie aussi
+  `testedReal` avant de démarrer une vague et avant de réserver une ligne. La migration 0023 ramène
+  les anciens états `tested` et `approved` à `frozen` et efface les preuves de test et d'approbation.
 - **Liste figée = plafond** : à chaque prise en charge, la requête exclut les suppressions,
   les exclusions de campagne et les consentements retirés (`excluded` + motif).
 
@@ -136,14 +141,24 @@ base64url).
 
 ## 6. Gmail
 
-- Secrets Worker : `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `COMM_TOKEN_KEY`.
+- Secrets Worker : `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `COMM_TOKEN_KEY`
+  (32 octets aléatoires encodés en base64 ou base64url). Les clés HMAC et AES-GCM sont dérivées
+  séparément de la même clé racine ; changer celle-ci exige une reconnexion Gmail.
 - `GET /api/admin/communication/gmail/connect` ⇒ Google (`scope=openid email
   https://www.googleapis.com/auth/gmail.send`, `access_type=offline`, `prompt=consent`,
-  `login_hint=communication@…`, `state` signé + cookie).
+  `login_hint=sender_email`, `state` signé HMAC lié à la session et à l'utilisateur, cookie
+  `HttpOnly; SameSite=Lax` de 10 min). Sans les secrets : `gmail.configured=false` et retour `non_configure`.
 - `GET /api/admin/communication/gmail/callback` (URI enregistré chez Google) : échange du code,
-  vérification de l'`id_token` (`email` = `sender_email` des réglages, `email_verified`),
-  stockage chiffré du jeton de rafraîchissement, audit.
-- `POST /api/admin/communication/gmail/disconnect` : révocation + suppression.
+  validation du state et du cookie, lecture de l'`id_token` obtenu directement du serveur de jetons
+  Google par TLS (émetteur, audience, expiration, nonce, `email` = `sender_email`, `email_verified`).
+  URI de production : `https://amis-harmonie-sucy.fr/api/admin/communication/gmail/callback` ;
+  en local : même chemin sur l'origine de la requête. Jeton de rafraîchissement chiffré AES-GCM,
+  `auth_failed_at` effacé et audit. Retour aux réglages avec `gmail=connecte` ou
+  `gmail=erreur&raison=<code>` (`refus`, `etat_invalide`, `compte_inattendu`, `echange_impossible`, `non_configure`).
+- `POST /api/admin/communication/gmail/disconnect` : ferme la file, révoque le jeton puis le supprime.
+  Si la révocation échoue, la connexion reste bloquée et le jeton chiffré est conservé pour réessayer.
+- Rafraîchissement : `POST https://oauth2.googleapis.com/token`. Le jeton d'accès n'est pas persisté.
+- Les appels au point de jeton, à Gmail et à la révocation ne suivent jamais les redirections.
 - Envoi : `POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send` avec `raw`
   base64url. En-têtes : `From`, `To`, `Reply-To`, `Subject` (RFC 2047),
   `MIME-Version`, `multipart/alternative` (texte + HTML), `List-Unsubscribe:
@@ -164,7 +179,8 @@ Premiers modèles : les cinq invitations Sucy Dansant 2027 (texte figé, objet e
 
 ## 8. API admin (préfixe `/api/admin/communication`, opérateur obligatoire)
 
-Types dans `src/lib/communication/api-types.ts`. Corps et réponses JSON ; erreur ⇒ `{ error }`.
+Types dans `src/lib/communication/api-types.ts`. Corps et réponses JSON (sauf redirections OAuth) ; erreur ⇒ `{ error }`.
+Les GET des contacts et oppositions refusent `q` (400), afin que les adresses recherchées ne transitent pas dans les URL.
 
 | Méthode et chemin | Corps | Réponse |
 |---|---|---|
@@ -172,14 +188,15 @@ Types dans `src/lib/communication/api-types.ts`. Corps et réponses JSON ; erreu
 | `GET /settings` · `PUT /settings` | `Partial<CommSettingsInput>` | `CommSettings` |
 | `POST /stop` | | `StopResult` |
 | `GET /overview?campaignId=` | | `CommOverview` |
-| `GET /contacts?q=&tag=&consent=&page=` | | `ContactList` |
+| `GET /contacts?tag=&consent=&page=` · `POST /contacts/search` | `ContactSearchInput` pour le POST | `ContactList` |
 | `GET /contacts/:id` · `PATCH /contacts/:id` | `{ notes?, tags? }` | `ContactDetail` |
 | `POST /contacts/:id/consent` | `{ purpose, action: "grant"\|"withdraw", proof }` | `ContactDetail` |
-| `GET /suppressions?q=&page=` · `POST /suppressions` · `DELETE /suppressions/:email` | `ImportSuppressionRow` | liste paginée / `{ ok }` |
+| `GET /suppressions?page=` · `POST /suppressions/search` | `SuppressionSearchInput` pour le POST | `SuppressionList` |
+| `POST /suppressions` · `POST /suppressions/remove` | `ImportSuppressionRow` ou `{ email }` pour le retrait | `{ ok }` |
 | `POST /import?dryRun=1` | `{ contacts?: ImportContactRow[], suppressions?: ImportSuppressionRow[], structures?: Partial<StructureDetail>[] }` | `ImportReport` |
 | `POST /sync-reservations?dryRun=1` | | `ImportReport` (consentements et retraits de `free_reservations`) |
 | `GET /segments` · `POST /segments` · `PUT /segments/:id` · `DELETE /segments/:id` | `{ name, definition }` | `Segment[]` / `Segment` |
-| `POST /segments/preview` | `SegmentDefinition` | `SegmentPreview` |
+| `POST /segments/preview` | `SegmentPreviewInput` (`campaignId` facultatif, retire les exclusions de la campagne) | `SegmentPreview` |
 | `GET /structures?kind=&priority=&status=&q=` · `POST /structures` | | `StructureSummary[]` / `StructureDetail` |
 | `GET /structures/:id` · `PATCH /structures/:id` · `POST /structures/:id/actions` | `{ kind, summary, doneAt }` | `StructureDetail` |
 | `GET /templates` · `POST /templates/preview` | `{ templateKey, preheader, fields, links }` | `TemplateInfo[]` / `TemplatePreview` |
@@ -205,22 +222,22 @@ HTML autonomes (pas `Document`, aucun script ni ressource tierce, pas de balise 
 exigé, ni cookie ni CSRF, 200 direct, pas de limitation par IP. Jeton inconnu ou purgé : même page
 neutre en 200 (GET et POST). Destinations (`destination_url`, `relay_target_url`) : `https:` absolu,
 validé à la saisie et au gel ; `mailto:`/`tel:` jamais réécrits. Compteurs : un seul upsert, `day` =
-jour de Paris ; clics comptés seulement si la vague est `running`/`paused`/`blocked`/`done`/`expired`
-(les essais utilisent les vrais jetons de liens).
+jour de Paris ; clics comptés seulement si la vague est `running`/`paused`/`blocked`/`done`/`expired`.
+Les essais utilisent les destinations directes, pas les jetons de clic. Le compteur de relais
+utilise le même filtre robots/antivirus et exclut `HEAD` (pas de compteur brut de relais).
 
 **Cron** : `scheduled()` fait un `switch` sur deux constantes exactes (`"0 9 * * *"` ⇒ rappels de
 présence, `"*/5 * * * *"` ⇒ campagnes), un `try/catch` par branche, toute autre valeur ⇒ rien +
-`logger.error`. Livraison en deux temps : routage d'abord avec l'ancien cron seul, ajout de `*/5`
-ensuite (par l'orchestrateur). Test : chaque cron de `wrangler.jsonc` appartient aux constantes et
+`logger.error` avec l'expression reçue. `wrangler.jsonc` contient les deux crons. Test : chaque cron appartient aux constantes et
 `"0 9 * * *"` est présent.
 
 **Moteur, par passage** : (a) tâche quotidienne de purge si `last_purge_day` ≠ aujourd'hui (même en
 mode off) ; (b) expirations ; (c) blocages (`claimed` > 10 min, `uncertain`) ; (d) si mode `on` et
-fenêtre ouverte : obtenir le jeton d'accès **avant** toute réservation (échec ⇒ `auth_failed_at`,
-vagues `paused`, aucune ligne touchée) ; (e) boucle bornée (`batch_size` ≤ 20, ~90 s,
+fenêtre ouverte et une vague approuvée ou en cours est due : obtenir le jeton d'accès **avant** toute réservation
+(`401` ou `invalid_grant` ⇒ `auth_failed_at`, vagues `paused`, aucune ligne touchée ; autre échec, délai ou réseau ⇒ passage sauté, sans blocage) ; (e) boucle bornée (`batch_size` ≤ 20, ~90 s,
 `AbortSignal.timeout(20000)` par appel) qui réserve **une ligne à la fois** par un unique
 `UPDATE … WHERE id = (SELECT … LIMIT 1) AND status='pending' RETURNING`, la sous-requête vérifiant
-vague `running`, `approved_hash = frozen_hash`, fenêtre `scheduled_at ≤ now < deadline_at`, mode
+vague `running`, `approved_hash = frozen_hash`, preuve `testedReal`, fenêtre `scheduled_at ≤ now < deadline_at`, mode
 `on` relu en SQL, absence de suppression et d'exclusion de campagne, consentement newsletter actif,
 plafond 24 h (`count` des `accepted/claimed/uncertain` avec `claimed_at > now-24h` < `daily_cap`) ;
 (f) résultat écrit par `UPDATE … WHERE id=? AND claim_token=? AND status='claimed'` ; (g) si rien
@@ -228,10 +245,13 @@ n'est réservable et plafond non atteint : `pending` inéligibles ⇒ `excluded`
 `done` (UPDATE conditionné à l'absence de `pending`/`claimed`/`uncertain`).
 
 **Classement Gmail** : tout 2xx ⇒ `accepted`. 429, et 403 de motif quota (`rateLimitExceeded`,
-`userRateLimitExceeded`, `dailyLimitExceeded`, à confirmer sur la doc) ⇒ ligne `pending`, vague
+`userRateLimitExceeded`, `dailyLimitExceeded`) ⇒ ligne `pending`, vague
 `paused` (reprise manuelle). 401, `invalid_grant`, 403 autre ⇒ ligne `pending`, `auth_failed_at`
-posé (effacé à la reconnexion ; `on` effectif ⇒ `off` tant qu'il est posé), vagues `paused`. 400
-visant le destinataire ⇒ `refused` ; autre 400 ⇒ ligne `pending`, vague `blocked`. Disjoncteur :
+posé (effacé à la reconnexion ; mode effectif `off` tant qu'il est posé), vagues `paused`. 400
+visant explicitement le destinataire (`Invalid To/Cc/Bcc header`, `Recipient address required`)
+⇒ `refused` ; autre 400 ⇒ ligne `pending`, vague `blocked`. Le motif générique `invalidArgument`
+ne suffit pas. [Google documente les motifs de quota 403 et la structure des erreurs](https://developers.google.com/workspace/gmail/api/guides/handle-errors),
+mais pas de motif stable propre au destinataire pour les 400 de `messages.send` ; le classement est donc conservateur. Disjoncteur :
 deux `refused` dans un passage ⇒ vague `paused`. Délai, 5xx, réseau ⇒ `uncertain`, vague `blocked`.
 2xx puis échec D1 : 3 tentatives, puis `logger.error` (id de ligne, id Gmail), arrêt de la boucle.
 Résolution manuelle : deux issues, `accepted` (trouvé dans Envoyés) ou `pending` (absent, permis
@@ -258,9 +278,10 @@ marqueur `{{link:…}}` restant dans le HTML **ou le texte**, zéro destinataire
 
 **Consentement et opposition** : consentement actif = ligne `withdrawn_at IS NULL` (index unique
 partiel `(contact_id, purpose) WHERE withdrawn_at IS NULL`) ; retrait = `UPDATE` ; nouvel accord =
-nouvelle ligne ; l'import n'ajoute jamais d'accord daté d'avant un retrait existant. `/m/u` et
+nouvelle ligne ; l'import n'ajoute jamais d'accord daté d'avant un retrait existant et ignore les accords de plus de 3 ans. `/m/u` et
 « newsletter non » écrivent suppression `unsubscribe` + retrait dans le même batch, et
-`free_reservations.newsletter_opt_in = 0, unsubscribed_at = now` pour l'adresse. « Newsletter oui »
+`free_reservations.newsletter_opt_in = 0, unsubscribed_at = now` pour l'adresse, uniquement pour les
+lignes dont `newsletter_opt_in = 1` (`updated_at = datetime('now')`). « Newsletter oui »
 par la personne lève seulement une suppression `unsubscribe`. Pixel inséré à l'envoi et compté
 seulement si le consentement `tracking` est encore actif ; son retrait efface les `comm_opens`.
 
@@ -279,6 +300,13 @@ colonnes de trace (`granted_by`, `updated_by`, `connected_by`, `created_by`, `ap
 Bornes serveur : `batch_size` 1–20, `daily_cap` 1–500, `window_start < window_end`. Amorçage
 `comm_operators` contrôlé après application (`count = 1`). Retours chariot refusés dans adresse,
 objet, nom d'expéditeur.
+
+**Import en ligne de commande** : `node scripts/communication-import.mjs --file payload.json`
+et/ou `--sync-reservations`. Simulation par défaut (`--dry-run`), `--apply` écrit. Sans `--remote`, la
+liaison est celle du D1 local. Avec `--remote`, Wrangler 4.54 utilise une configuration temporaire
+limitée à la liaison `DB` explicitement marquée `remote: true` ; le dépôt n'est pas modifié. Le
+script appelle les mêmes fonctions et imprime le seul rapport d’import, qui indique `target` (`local` ou `remote`). Chaque opération appliquée
+est auditée sous `import_cli`, sans utilisateur ni liste d'adresses.
 
 **Purge** : `comm_sends` anonymisées 13 mois après la fin de la vague (adresse, contact, jetons ⇒
 `NULL`, ligne conservée) ; exclusions de campagne effacées 13 mois après archivage ; consentements

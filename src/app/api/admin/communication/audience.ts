@@ -2,9 +2,12 @@ import { z } from "zod";
 import type {
   ContactDetail,
   ContactList,
+  ContactSearchInput,
   ContactSummary,
   Segment,
   SegmentPreview,
+  SuppressionList,
+  SuppressionSearchInput,
 } from "@/lib/communication/api-types";
 import { grantConsentStatement, withdrawConsentStatements } from "@/lib/communication/consent";
 import { previewSegment } from "@/lib/communication/segments";
@@ -21,7 +24,7 @@ import {
   parse,
   queryOption,
   required,
-  searchText,
+  safeId,
   segmentDefinition,
   SUPPRESSION_REASONS,
   SEND_STATES,
@@ -45,12 +48,42 @@ function contactSummary({ tagsJson, notes: _notes, ...row }: ContactRow): Contac
   return { ...row, tags: decodeJson(tags, tagsJson, []) };
 }
 
-export async function listContacts(ctx: CommRequest): Promise<ContactList> {
+const suppressionSearch = z.strictObject({
+  q: z
+    .string()
+    .max(200)
+    .transform((q) => q.trim())
+    .optional(),
+  page: z.number().int().min(1).max(100_000).optional(),
+});
+const contactSearch = suppressionSearch.extend({
+  tag: tag.optional(),
+  consent: z.enum(["granted", "withdrawn", "none"]).optional(),
+});
+
+function rejectQuerySearch(ctx: CommRequest) {
+  if (ctx.query.has("q"))
+    throw new ApiError(400, "La recherche doit être envoyée dans le corps de la requête POST.");
+}
+
+export async function listContacts(
+  ctx: CommRequest,
+  input?: ContactSearchInput
+): Promise<ContactList> {
   const { db, query } = ctx;
-  const { page, pageSize, offset } = pagination(query);
-  const q = searchText(query);
-  const selectedTag = query.get("tag") ? parse(tag, query.get("tag")) : null;
-  const consent = queryOption(query, "consent", ["granted", "withdrawn", "none"] as const);
+  rejectQuerySearch(ctx);
+  const { page, pageSize, offset } = pagination(
+    input ? new URLSearchParams({ page: String(input.page ?? 1) }) : query
+  );
+  const q = input?.q ?? "";
+  const selectedTag = input
+    ? (input.tag ?? null)
+    : query.get("tag")
+      ? parse(tag, query.get("tag"))
+      : null;
+  const consent = input
+    ? (input.consent ?? null)
+    : queryOption(query, "consent", ["granted", "withdrawn", "none"] as const);
   const cte = `WITH base AS (${selectContact} WHERE
     (?1='' OR instr(lower(c.email_normalized),lower(?1))>0 OR instr(lower(coalesce(c.first_name,'')||' '||coalesce(c.last_name,'')),lower(?1))>0)
     AND (?2 IS NULL OR EXISTS (SELECT 1 FROM comm_contact_tags WHERE contact_id=c.id AND tag=?2)))`;
@@ -76,6 +109,10 @@ export async function listContacts(ctx: CommRequest): Promise<ContactList> {
     pageSize,
     tags: available.results,
   };
+}
+
+export async function searchContacts(ctx: CommRequest): Promise<ContactList> {
+  return listContacts(ctx, await body(ctx, contactSearch));
 }
 
 export async function getContact(ctx: CommRequest, id: number): Promise<ContactDetail> {
@@ -193,16 +230,15 @@ export const suppressionInput = z.strictObject({
   source: name(200),
   note: note(1000).nullable().optional(),
 });
-interface SuppressionItem {
-  email: string;
-  reason: string;
-  source: string;
-  note: string | null;
-  createdAt: string;
-}
-export async function listSuppressions(ctx: CommRequest) {
-  const { page, pageSize, offset } = pagination(ctx.query);
-  const q = searchText(ctx.query);
+export async function listSuppressions(
+  ctx: CommRequest,
+  input?: SuppressionSearchInput
+): Promise<SuppressionList> {
+  rejectQuerySearch(ctx);
+  const { page, pageSize, offset } = pagination(
+    input ? new URLSearchParams({ page: String(input.page ?? 1) }) : ctx.query
+  );
+  const q = input?.q ?? "";
   const filter = "FROM comm_suppressions WHERE (?1='' OR instr(email_normalized,lower(?1))>0)";
   const [rows, total] = await Promise.all([
     ctx.db
@@ -211,39 +247,44 @@ export async function listSuppressions(ctx: CommRequest) {
       ORDER BY created_at DESC,email_normalized LIMIT ?2 OFFSET ?3`
       )
       .bind(q, pageSize, offset)
-      .all<SuppressionItem>(),
+      .all<SuppressionList["items"][number]>(),
     ctx.db.prepare(`SELECT count(*) AS total ${filter}`).bind(q).first<number>("total"),
   ]);
   return { items: rows.results, total: total ?? 0, page, pageSize };
 }
 
-export async function changeSuppression(ctx: CommRequest, address?: string) {
-  if (address !== undefined) {
-    const normalized = parse(email, address);
-    await update(
-      ctx,
-      [ctx.db.prepare("DELETE FROM comm_suppressions WHERE email_normalized=?").bind(normalized)],
-      "delete",
-      "suppression",
-      null
-    );
-  } else {
-    const input = await body(ctx, suppressionInput);
-    await update(
-      ctx,
-      [
-        ctx.db
-          .prepare(
-            `INSERT INTO comm_suppressions (email_normalized,reason,source,note,created_at)
+export async function searchSuppressions(ctx: CommRequest): Promise<SuppressionList> {
+  return listSuppressions(ctx, await body(ctx, suppressionSearch));
+}
+
+export async function addSuppression(ctx: CommRequest) {
+  const input = await body(ctx, suppressionInput);
+  await update(
+    ctx,
+    [
+      ctx.db
+        .prepare(
+          `INSERT INTO comm_suppressions (email_normalized,reason,source,note,created_at)
       VALUES (?,?,?,?,?) ON CONFLICT(email_normalized) DO NOTHING`
-          )
-          .bind(input.email, input.reason, input.source, input.note ?? null, ctx.at),
-      ],
-      "create",
-      "suppression",
-      null
-    );
-  }
+        )
+        .bind(input.email, input.reason, input.source, input.note ?? null, ctx.at),
+    ],
+    "create",
+    "suppression",
+    null
+  );
+  return { ok: true };
+}
+
+export async function removeSuppression(ctx: CommRequest) {
+  const { email: normalized } = await body(ctx, z.strictObject({ email }));
+  await update(
+    ctx,
+    [ctx.db.prepare("DELETE FROM comm_suppressions WHERE email_normalized=?").bind(normalized)],
+    "delete",
+    "suppression",
+    null
+  );
   return { ok: true };
 }
 
@@ -307,5 +348,14 @@ export async function deleteSegment(ctx: CommRequest, id: number) {
 }
 
 export async function handleSegmentPreview(ctx: CommRequest): Promise<SegmentPreview> {
-  return previewSegment(ctx.db, await body(ctx, segmentDefinition));
+  const { campaignId, ...definition } = await body(
+    ctx,
+    segmentDefinition.extend({ campaignId: safeId.optional() })
+  );
+  if (campaignId !== undefined)
+    required(
+      await ctx.db.prepare("SELECT id FROM comm_campaigns WHERE id=?").bind(campaignId).first(),
+      "Campagne"
+    );
+  return previewSegment(ctx.db, definition, campaignId);
 }

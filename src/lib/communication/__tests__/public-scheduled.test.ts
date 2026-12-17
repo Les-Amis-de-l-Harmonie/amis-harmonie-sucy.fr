@@ -53,6 +53,8 @@ describe("liens publics de communication", () => {
     const token = String(f.get("SELECT unsub_token FROM comm_sends")?.unsub_token);
     f.exec(`INSERT INTO free_reservations (event_slug,email_normalized,party_size,newsletter_opt_in)
       VALUES ('concert','a@example.test',1,1)`);
+    f.exec(`INSERT INTO free_reservations (event_slug,email_normalized,party_size,newsletter_opt_in,updated_at)
+      VALUES ('autre-concert','a@example.test',1,0,'2026-01-01 12:00:00')`);
     for (const body of [undefined, "List-Unsubscribe=One-Click"]) {
       const response = await handleCampaignUnsubscribe(
         f.db,
@@ -67,10 +69,20 @@ describe("liens publics de communication", () => {
     expect(
       f.get("SELECT withdrawn_at FROM comm_consents WHERE purpose='newsletter'")?.withdrawn_at
     ).not.toBeNull();
-    expect(f.get("SELECT newsletter_opt_in,unsubscribed_at FROM free_reservations")).toMatchObject({
+    expect(
+      f.get(
+        "SELECT newsletter_opt_in,unsubscribed_at,updated_at FROM free_reservations WHERE event_slug='concert'"
+      )
+    ).toMatchObject({
       newsletter_opt_in: 0,
       unsubscribed_at: expect.any(String),
+      updated_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/),
     });
+    expect(
+      f.get(
+        "SELECT newsletter_opt_in,unsubscribed_at,updated_at FROM free_reservations WHERE event_slug='autre-concert'"
+      )
+    ).toEqual({ newsletter_opt_in: 0, unsubscribed_at: null, updated_at: "2026-01-01 12:00:00" });
   });
 
   it("affiche la même page neutre en GET et POST si le jeton est inconnu", async () => {
@@ -96,6 +108,27 @@ describe("liens publics de communication", () => {
       checkHeaders(response);
     }
     expect(pending).toHaveLength(0);
+  });
+
+  it("filtre les robots et les HEAD des visites de relais sans empêcher la redirection", async () => {
+    f.exec(
+      `INSERT INTO comm_structures (name,kind,relay_slug,relay_target_url,created_at,updated_at)
+      VALUES ('Relais fictif','club','relais-fictif','https://example.test/sortie',?,?)`,
+      NOW.toISOString(),
+      NOW.toISOString()
+    );
+    const url = `${COMM_ORIGIN}/r/relais-fictif`;
+    for (const request of [
+      new Request(url, { method: "HEAD" }),
+      new Request(url, { headers: { "User-Agent": "Proofpoint" } }),
+      new Request(url),
+    ]) {
+      const response = await handleCampaignRelay(f.db, request, "relais-fictif", worker, NOW);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("Location")).toBe("https://example.test/sortie");
+    }
+    await Promise.all(pending);
+    expect(f.get("SELECT count FROM comm_relay_visits_daily")?.count).toBe(1);
   });
 
   it("ne compte pas un clic d’essai et accepte HEAD sans l’ajouter aux clics filtrés", async () => {

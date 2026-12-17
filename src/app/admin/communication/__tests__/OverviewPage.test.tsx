@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OverviewPage } from "../OverviewPage";
-import { json, mockApi, overview, writes } from "./helpers";
+import { json, mockApi, overview, settings, writes } from "./helpers";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -67,6 +67,7 @@ describe("OverviewPage", () => {
             scheduledAt: "2027-03-02T09:00:00Z",
             deadlineAt: null,
             recipients: 80,
+            parentWaveId: null,
             blockReason: null,
           },
         ],
@@ -117,7 +118,37 @@ describe("OverviewPage", () => {
     render(<OverviewPage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Accès refusé.");
-    expect(calls).toHaveLength(1);
+    expect(calls.filter((call) => call.path === "/overview")).toHaveLength(1);
+  });
+
+  it("affiche le bandeau rouge « Connexion Gmail à refaire » avec le lien Connecter", async () => {
+    mockApi({
+      "GET /overview": overview(),
+      "GET /settings": settings({
+        gmail: {
+          configured: true,
+          connected: true,
+          accountEmail: "communication@example.org",
+          connectedAt: "2026-12-10T10:00:00Z",
+          authFailedAt: "2026-12-16T08:30:00Z",
+        },
+      }),
+    });
+    render(<OverviewPage />);
+
+    const banner = await screen.findByTestId("gmail-auth-failed");
+    expect(banner).toHaveTextContent("Connexion Gmail à refaire");
+    expect(within(banner).getByRole("link", { name: "Connecter Gmail" })).toHaveAttribute(
+      "href",
+      "/api/admin/communication/gmail/connect"
+    );
+  });
+
+  it("n'affiche pas ce bandeau quand la connexion est saine", async () => {
+    mockApi({ "GET /overview": overview(), "GET /settings": settings() });
+    render(<OverviewPage />);
+    await screen.findByTestId("mode-banner");
+    expect(screen.queryByTestId("gmail-auth-failed")).toBeNull();
   });
 
   it("l'arrêt d'urgence demande une confirmation, puis appelle /stop", async () => {

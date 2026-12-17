@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { D1PreparedStatement } from "@cloudflare/workers-types";
 import type { ConsentPurpose, ImportReport } from "@/lib/communication/api-types";
 import { normalizeEmail } from "@/lib/communication/settings";
-import { canonicalTimestamp } from "@/lib/communication/time";
+import { canonicalTimestamp, monthsAgo } from "@/lib/communication/time";
 import { newToken } from "@/lib/communication/tokens";
 import { suppressionInput } from "./audience";
 import {
@@ -18,7 +18,7 @@ import {
   tags,
   timestamp,
 } from "./common";
-import type { CommRequest } from "./common";
+import type { CommImportRequest } from "./common";
 import { planStructureImport } from "./import-crm";
 
 const consentSchema = z.strictObject({
@@ -66,7 +66,7 @@ const seed = (): InputSet => ({
   withdrawals: new Map(),
 });
 
-function reportFor(ctx: CommRequest): ImportReport {
+function reportFor(ctx: CommImportRequest): ImportReport {
   return {
     dryRun: dryRun(ctx.query),
     contactsCreated: 0,
@@ -82,7 +82,9 @@ function reportFor(ctx: CommRequest): ImportReport {
 function collect(
   input: InputSet,
   { consent, ...contact }: z.infer<typeof contactInput>,
-  line: number
+  line: number,
+  cutoff: string,
+  report: ImportReport
 ) {
   const existing = input.contacts.get(contact.email);
   input.contacts.set(contact.email, {
@@ -93,6 +95,10 @@ function collect(
     token: existing?.token ?? newToken(),
   });
   if (!consent) return;
+  if (consent.grantedAt < cutoff) {
+    report.skipped.push({ line, reason: "accord de plus de 3 ans, non importé" });
+    return;
+  }
   const key = `${contact.email}:${consent.purpose}`;
   const previous = input.consents.get(key);
   if (!previous || previous.grantedAt < consent.grantedAt)
@@ -123,7 +129,7 @@ const admissibleOpposition = `(i.data->>'reason'<>'unsubscribe' OR NOT EXISTS (S
   WHERE c.email_normalized=i.email AND julianday(n.granted_at)>julianday(i.withdrawn)))`;
 
 async function applyInput(
-  ctx: CommRequest,
+  ctx: CommImportRequest,
   input: InputSet,
   report: ImportReport,
   action: string,
@@ -265,7 +271,7 @@ async function applyInput(
   const [contactCounts, consents, suppressions] = await mutate(
     ctx,
     statements,
-    action,
+    ctx.userId === null ? "import_cli" : action,
     "communication",
     null,
     {
@@ -273,6 +279,7 @@ async function applyInput(
       suppressionsExamined: input.oppositions.size,
       structuresCreated: report.structuresCreated,
       structuresUpdated: report.structuresUpdated,
+      operation: action,
     }
   );
   counts(contactCounts.results[0] as { created: number; updated: number } | undefined);
@@ -283,16 +290,17 @@ async function applyInput(
   return report;
 }
 
-export async function importCommunication(ctx: CommRequest): Promise<ImportReport> {
+export async function importCommunication(ctx: CommImportRequest): Promise<ImportReport> {
   const data = parse(importInput, await readJson(ctx.request, 1_048_576));
   if (data.contacts.length + data.suppressions.length + data.structures.length > 2000)
     throw new ApiError(413, "Un import est limité à 2 000 lignes.");
   const report = reportFor(ctx);
   const input = seed();
+  const cutoff = monthsAgo(ctx.now, 36);
   for (const [index, value] of data.contacts.entries()) {
     const parsed = contactInput.safeParse(value);
     const line = index + 1;
-    if (parsed.success) collect(input, parsed.data, line);
+    if (parsed.success) collect(input, parsed.data, line, cutoff, report);
     else
       report.skipped.push({ line, reason: "Contact, adresse ou preuve de consentement invalide." });
   }
@@ -328,7 +336,7 @@ function reservationTime(value: string | null) {
   return canonicalTimestamp(value) ?? (value && canonicalTimestamp(`${value.replace(" ", "T")}Z`));
 }
 
-export async function syncReservations(ctx: CommRequest): Promise<ImportReport> {
+export async function syncReservations(ctx: CommImportRequest): Promise<ImportReport> {
   const report = reportFor(ctx);
   const rows = await ctx.db
     .prepare(
@@ -342,6 +350,7 @@ export async function syncReservations(ctx: CommRequest): Promise<ImportReport> 
     )
     .all<ReservationRow>();
   const input = seed();
+  const cutoff = monthsAgo(ctx.now, 36);
   const attendance = new Map<string, boolean>();
   for (const r of rows.results) {
     const address = normalizeEmail(r.email_normalized);
@@ -374,7 +383,9 @@ export async function syncReservations(ctx: CommRequest): Promise<ImportReport> 
             textVersion: r.consent_text_version,
           },
         },
-        r.id
+        r.id,
+        cutoff,
+        report
       );
     }
     if (address && withdrawnAt && (input.withdrawals.get(address)?.at ?? "") < withdrawnAt) {
