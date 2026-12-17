@@ -1,0 +1,77 @@
+<mjml lang="fr" dir="ltr">
+  <mj-head>
+    <mj-title>Une annonce des Amis de l’Harmonie</mj-title>
+    <mj-preview>{{field:preheader}}</mj-preview>
+    <mj-font name="Anton" href="https://fonts.googleapis.com/css2?family=Anton&amp;display=swap" />
+    <mj-attributes>
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
+      <mj-section padding="0" />
+      <mj-column padding="0" />
+      <mj-text font-size="16px" line-height="26px" color="#170934" />
+      <mj-class name="display" font-family="Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif" font-style="italic" font-weight="700" text-transform="uppercase" />
+    </mj-attributes>
+    <mj-raw>
+      <meta name="color-scheme" content="light" />
+      <meta name="supported-color-schemes" content="light" />
+    </mj-raw>
+    <mj-style>
+      :root { color-scheme: light; supported-color-schemes: light; }
+      .wrap div { overflow-wrap: anywhere; }
+      @media only screen and (max-width: 480px) {
+        .titre-annonce div { font-size: 30px !important; line-height: 34px !important; }
+      }
+    </mj-style>
+  </mj-head>
+  <mj-body width="600px" background-color="#eee9ff">
+    <mj-section background-color="#371775">
+      <mj-column padding="12px 16px">
+        <mj-text align="center" padding="0" color="#ffffff" font-size="13px" line-height="18px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase">
+          Les Amis de l’Harmonie de Sucy-en-Brie
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#1b0a3f">
+      <mj-column padding="32px 28px">
+        <mj-raw><!--{{if:surtitre}}--></mj-raw>
+        <mj-text css-class="wrap" padding="0 0 10px" color="#f0abfc" font-size="14px" line-height="20px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase">{{field:surtitre}}</mj-text>
+        <mj-raw><!--{{end:surtitre}}--></mj-raw>
+        <mj-text mj-class="display" css-class="titre-annonce wrap" padding="0" color="#ffffff" font-size="38px" line-height="42px" letter-spacing="0.5px">
+          <h1 style="margin: 0; font: inherit; color: inherit;">{{field:titre}}</h1>
+        </mj-text>
+        <mj-raw><!--{{if:accroche}}--></mj-raw>
+        <mj-text css-class="wrap" padding="14px 0 0" color="#ede9fe" font-size="19px" line-height="27px" font-weight="700">{{field:accroche}}</mj-text>
+        <mj-raw><!--{{end:accroche}}--></mj-raw>
+      </mj-column>
+    </mj-section>
+    <mj-raw><!--{{if:image_url}}--></mj-raw>
+    <mj-section background-color="#faf5ff">
+      <mj-column>
+        <mj-image src="{{field:image_url}}" alt="{{field:image_alt}}" width="600px" padding="0" fluid-on-mobile="true" />
+      </mj-column>
+    </mj-section>
+    <mj-raw><!--{{end:image_url}}--></mj-raw>
+    <mj-section background-color="#faf5ff">
+      <mj-column padding="28px 28px 24px">
+        <mj-text css-class="wrap" padding="0">{{field:corps}}</mj-text>
+        <mj-raw><!--{{if:bouton_libelle}}--></mj-raw>
+        <mj-button href="{{link:bouton}}" background-color="#581c87" color="#ffffff" border-radius="8px" font-size="17px" line-height="24px" font-weight="700" inner-padding="12px 22px" padding="4px 0 20px" align="left">{{field:bouton_libelle}}</mj-button>
+        <mj-raw><!--{{end:bouton_libelle}}--></mj-raw>
+        <mj-raw><!--{{if:conclusion}}--></mj-raw>
+        <mj-text css-class="wrap" padding="0 0 6px" color="#581c87" font-weight="700">{{field:conclusion}}</mj-text>
+        <mj-raw><!--{{end:conclusion}}--></mj-raw>
+        <mj-raw><!--{{if:signature}}--></mj-raw>
+        <mj-text css-class="wrap" padding="0">{{field:signature}}</mj-text>
+        <mj-raw><!--{{end:signature}}--></mj-raw>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#170934">
+      <mj-column padding="22px 28px">
+        <mj-text align="center" padding="0" color="#ede9fe" font-size="13px" line-height="20px">
+          Vous recevez ce message parce que vous avez accepté de recevoir les invitations des Amis de l’Harmonie.<br />
+          <a href="{{unsubscribe_url}}" style="color: #f0abfc; text-decoration: underline;">Se désinscrire</a> · <a href="{{preferences_url}}" style="color: #f0abfc; text-decoration: underline;">Gérer mes préférences</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-raw>{{open_pixel}}</mj-raw>
+  </mj-body>
+</mjml>

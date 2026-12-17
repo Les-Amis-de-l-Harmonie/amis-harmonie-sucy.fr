@@ -22,6 +22,7 @@ import {
   ClipboardList,
   UsersRound,
   BellRing,
+  Megaphone,
 } from "lucide-react";
 import { ThemeToggle } from "@/app/components/ThemeToggle";
 import type { UserRole } from "@/db/types";
@@ -32,7 +33,15 @@ interface AdminLayoutProps {
   role: UserRole;
 }
 
-const navItems = [
+interface NavItem {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  /** Visible seulement pour les SUPER_ADMIN (les pages vérifient aussi l'accès côté serveur). */
+  superAdminOnly?: boolean;
+}
+
+const navItems: NavItem[] = [
   { href: "/admin", label: "Tableau de bord", icon: LayoutDashboard },
   { href: "/admin/events", label: "Événements", icon: Calendar },
   { href: "/admin/reservations", label: "Réservations", icon: CalendarCheck },
@@ -47,6 +56,7 @@ const navItems = [
   { href: "/admin/outing-settings", label: "Inscription Sortie", icon: Ticket },
   { href: "/admin/info-settings", label: "Cartouche Info", icon: Info },
   { href: "/admin/emails", label: "Rappels e-mail", icon: BellRing },
+  { href: "/admin/communication", label: "Communication", icon: Megaphone, superAdminOnly: true },
   { href: "/admin/users", label: "Utilisateurs", icon: Users },
   { href: "/admin/familles", label: "Familles", icon: UsersRound },
 ];
@@ -141,25 +151,27 @@ export function AdminLayout({ children, email, role }: AdminLayoutProps) {
           </div>
 
           <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0">
-            {navItems.map((item) => {
-              const isActive =
-                currentPage === item.href ||
-                (item.href !== "/admin" && currentPage.startsWith(`${item.href}/`));
-              return (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-                    isActive
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
-                >
-                  <item.icon className="w-5 h-5 flex-shrink-0" />
-                  <span className="truncate">{item.label}</span>
-                </a>
-              );
-            })}
+            {navItems
+              .filter((item) => !item.superAdminOnly || role === "SUPER_ADMIN")
+              .map((item) => {
+                const isActive =
+                  currentPage === item.href ||
+                  (item.href !== "/admin" && currentPage.startsWith(`${item.href}/`));
+                return (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    className={`flex items-center gap-3 px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
+                      isActive
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
+                  >
+                    <item.icon className="w-5 h-5 flex-shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </a>
+                );
+              })}
           </nav>
 
           <div className="px-4 py-2 border-t border-border">

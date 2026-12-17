@@ -144,6 +144,9 @@ export function shouldCachePath(pathname: string): boolean {
     !pathname.startsWith("/admin") &&
     !pathname.startsWith("/musician") &&
     !pathname.startsWith("/api") &&
+    !pathname.startsWith("/m/") &&
+    !pathname.startsWith("/r/") &&
+    !pathname.startsWith("/preferences/") &&
     !pathname.startsWith("/images/r2") &&
     // Paths ending with a file extension (/wp-login.php, /.env, …) are never HTML pages:
     // mostly bot probes, which should not spend KV reads.

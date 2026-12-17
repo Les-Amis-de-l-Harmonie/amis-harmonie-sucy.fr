@@ -17,7 +17,11 @@ import { FamiliesAdminClient } from "./FamiliesAdmin";
 import { ReservationsAdminClient, ReservationsPrintClient } from "./ReservationsAdmin";
 import { ReservationsCheckinClient } from "./ReservationsCheckin";
 
+import { CommunicationShell } from "./communication/CommunicationShell";
+import { Card, CardContent } from "@/app/components/ui/card";
+
 import type { UserRole } from "@/db/types";
+import type { CommSection } from "@/lib/communication/api-types";
 
 interface AdminPageProps {
   email: string;
@@ -163,4 +167,37 @@ export function AdminReservationsPrintPage({ email, role }: AdminPageProps) {
 /** Pointage à l'entrée : plein écran pour téléphone, sans le menu de l'admin. */
 export function AdminReservationsCheckinPage({ email }: AdminPageProps) {
   return <ReservationsCheckinClient email={email} />;
+}
+
+/**
+ * Module Communication. Le lien du menu est réservé aux SUPER_ADMIN, mais seul un opérateur
+ * (table `comm_operators`) voit les pages : sinon carte « Accès réservé », sans aucun appel API.
+ */
+export function AdminCommunicationPage({
+  email,
+  role,
+  section,
+  id,
+  isOperator,
+}: AdminPageProps & { section: CommSection; id?: number; isOperator: boolean }) {
+  return (
+    <AdminLayout email={email} role={role}>
+      {isOperator ? (
+        <CommunicationShell section={section} id={id} />
+      ) : (
+        <Card className="mx-auto mt-8 max-w-lg">
+          <CardContent className="space-y-2 p-6 text-center">
+            <h1 className="text-xl font-bold text-foreground">Accès réservé</h1>
+            <p className="text-sm text-muted-foreground">
+              Le module Communication est réservé aux personnes autorisées à envoyer des messages au
+              nom de l&apos;association. Demandez l&apos;accès au président si nécessaire.
+            </p>
+            <a href="/admin" className="inline-block text-sm text-primary underline">
+              Retour au tableau de bord
+            </a>
+          </CardContent>
+        </Card>
+      )}
+    </AdminLayout>
+  );
 }

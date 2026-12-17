@@ -290,8 +290,11 @@ Musician-only event info (migration 0020): `events.dress_code`, `call_time` (fre
 test enforces it), so never switch a public query to `SELECT *`.
 
 Automatic e-mails (migration 0019): the Worker default export in `src/worker.tsx` also has a
-`scheduled` handler (cron `0 9 * * *` in `wrangler.jsonc`) that only awaits
-`runScheduledTick` from `src/lib/notifications/scheduled.ts`. Presence reminders are gated by
+`scheduled` handler that routes on the exact `controller.cron` string
+(`src/lib/communication/scheduled.ts`): `0 9 * * *` ⇒ `runScheduledTick` from
+`src/lib/notifications/scheduled.ts` (presence reminders), `*/5 * * * *` ⇒ the campaign engine
+of the Communication module (see `docs/communication.md`), anything else ⇒ nothing. **Never
+make the reminders run on another cron string.** Presence reminders are gated by
 `notification_settings.presence_reminders_mode` (`off` by default; a missing row, an unknown
 value, a read error or `test` without a valid test address all mean `off`). **Never add an
 automatic e-mail that bypasses this setting** — the association president decides when
@@ -439,8 +442,8 @@ for schema-altering SQL.**
 5. Update `src/db/types.ts`, and `src/db/schema.sql` if you touched structure
 
 Migrations are **append-only** — never edit one that has already been applied. Guard
-with `IF NOT EXISTS` / `IF EXISTS`. Current state: 21 migrations, latest
-`0021_add_contact_phone.sql`.
+with `IF NOT EXISTS` / `IF EXISTS`. Current state: 22 migrations, latest
+`0022_add_communication.sql`.
 
 > **`migrations/` is authoritative. `src/db/schema.sql` is a stale reference — do not
 > use it to confirm that a table or column exists.** See §6.
@@ -486,6 +489,12 @@ real Cloudflare bindings. Test names are written in French, matching the codebas
 Run once with `npx vitest run`. Keep this baseline green; it is a gate in §1.
 
 ---
+
+Communication module (campaigns, contacts, CRM, statistics): design and rules in
+`docs/communication.md`, code in `src/lib/communication/`, `src/app/api/admin/communication*`,
+`src/app/api/communication-public.ts` and `src/app/admin/communication/`. Campaign sends are
+gated by `comm_settings.mode` (`off` by default) and a human approval of each wave; never add a
+path that approves or sends on its own.
 
 ## 8. Where to look first
 

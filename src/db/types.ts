@@ -458,3 +458,244 @@ export interface NotificationSettings {
   updated_at: string;
   updated_by: number | null;
 }
+
+// 0022 : valeurs d'énumérations lues comme chaînes ; la validation est côté serveur.
+export interface CommOperatorRow {
+  user_id: number;
+  granted_at: string;
+  granted_by: number | null;
+}
+export interface CommSettingsRow {
+  id: number;
+  mode: string;
+  test_recipient: string | null;
+  sender_name_default: string;
+  reply_to: string;
+  sender_email: string;
+  daily_cap: number;
+  batch_size: number;
+  window_start: string;
+  window_end: string;
+  open_tracking_enabled: number;
+  last_purge_day: string | null;
+  updated_at: string;
+  updated_by: number | null;
+}
+export interface CommGmailCredentialsRow {
+  id: number;
+  account_email: string;
+  refresh_token_enc: string;
+  scope: string;
+  connected_at: string;
+  connected_by: number | null;
+  auth_failed_at: string | null;
+}
+export interface CommContactRow {
+  id: number;
+  email_normalized: string;
+  email_display: string;
+  first_name: string | null;
+  last_name: string | null;
+  source: string | null;
+  source_ref: string | null;
+  pref_token: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  last_interaction_at: string | null;
+}
+export interface CommContactTagRow {
+  contact_id: number;
+  tag: string;
+}
+export interface CommConsentRow {
+  id: number;
+  contact_id: number;
+  purpose: string;
+  granted_at: string;
+  source: string | null;
+  proof: string | null;
+  text_version: string | null;
+  withdrawn_at: string | null;
+  created_at: string;
+}
+export interface CommSuppressionRow {
+  email_normalized: string;
+  reason: string;
+  created_at: string;
+  source: string;
+  note: string | null;
+}
+export interface CommSegmentRow {
+  id: number;
+  name: string;
+  definition_json: string;
+  created_at: string;
+  updated_at: string;
+}
+export interface CommStructureRow {
+  id: number;
+  name: string;
+  short_name: string | null;
+  kind: string;
+  city: string | null;
+  distance_km: number | null;
+  priority: string | null;
+  styles: string | null;
+  website: string | null;
+  phone: string | null;
+  email: string | null;
+  owner_user_id: number | null;
+  pipeline_status: string;
+  next_action: string | null;
+  next_action_at: string | null;
+  relay_slug: string | null;
+  relay_target_url: string | null;
+  history_json: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface CommStructureActionRow {
+  id: number;
+  structure_id: number;
+  kind: string;
+  summary: string;
+  done_at: string;
+  user_id: number | null;
+  created_at: string;
+}
+export interface CommCampaignRow {
+  id: number;
+  name: string;
+  event_id: number | null;
+  goal_text: string | null;
+  status: string;
+  created_by: number | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface CommCampaignExclusionRow {
+  campaign_id: number;
+  email_normalized: string;
+  reason: string;
+  created_at: string;
+}
+export interface CommVariantRow {
+  id: number;
+  campaign_id: number;
+  name: string;
+  template_key: string;
+  subject: string;
+  preheader: string;
+  fields_json: string;
+  links_json: string;
+  sender_name: string;
+  segment_json: string;
+  priority: number;
+  created_at: string;
+  updated_at: string;
+}
+export interface CommWaveRow {
+  id: number;
+  campaign_id: number;
+  name: string;
+  kind: string;
+  parent_wave_id: number | null;
+  scheduled_at: string | null;
+  deadline_at: string | null;
+  status: string;
+  frozen_at: string | null;
+  frozen_hash: string | null;
+  tested_hash: string | null;
+  tested_at: string | null;
+  approved_hash: string | null;
+  approved_at: string | null;
+  approved_by: number | null;
+  block_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface CommWaveVersionRow {
+  id: number;
+  wave_id: number;
+  variant_id: number;
+  subject: string;
+  preheader: string;
+  sender_name: string;
+  sender_email: string;
+  reply_to: string;
+  html: string;
+  text: string;
+  content_hash: string;
+  open_pixel: number;
+}
+export interface CommLinkRow {
+  id: number;
+  wave_version_id: number;
+  link_key: string;
+  token: string;
+  destination_url: string;
+  label: string;
+}
+export interface CommSendRow {
+  id: number;
+  wave_id: number;
+  wave_version_id: number;
+  contact_id: number | null;
+  email_normalized: string | null;
+  status: string;
+  claim_token: string | null;
+  claimed_at: string | null;
+  attempted_at: string | null;
+  provider_message_id: string | null;
+  error_code: string | null;
+  excluded_reason: string | null;
+  unsub_token: string | null;
+  open_token: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface CommLinkClicksDailyRow {
+  link_id: number;
+  day: string;
+  raw_count: number;
+  filtered_count: number;
+}
+export interface CommOpenRow {
+  send_id: number;
+  first_at: string;
+  last_at: string;
+  count: number;
+}
+export interface CommOpensDailyRow {
+  wave_version_id: number;
+  day: string;
+  count: number;
+}
+export interface CommRelayVisitsDailyRow {
+  structure_id: number;
+  day: string;
+  count: number;
+}
+export interface CommTestSendRow {
+  id: number;
+  wave_id: number;
+  wave_version_id: number | null;
+  content_hash: string;
+  frozen_hash: string;
+  recipient: string;
+  status: string;
+  provider_message_id: string | null;
+  error_code: string | null;
+  created_at: string;
+}
+export interface CommAuditRow {
+  id: number;
+  user_id: number | null;
+  action: string;
+  entity: string;
+  entity_id: number | null;
+  detail_json: string | null;
+  created_at: string;
+}

@@ -7,6 +7,13 @@ import { PUBLIC_EVENTS_API_QUERY, type PublicEventRow } from "@/lib/public-event
 import { Document } from "@/app/Document";
 import { Layout } from "@/app/Layout";
 import { setCommonHeaders } from "@/app/headers";
+import {
+  handleCampaignClick,
+  handleCampaignOpen,
+  handleCampaignPreferences,
+  handleCampaignRelay,
+  handleCampaignUnsubscribe,
+} from "@/app/api/communication-public";
 import { Home } from "@/app/pages/Home";
 import { TheDansant } from "@/app/pages/TheDansant";
 import { SucyDansant2027 } from "@/app/pages/SucyDansant2027";
@@ -45,6 +52,7 @@ import { handleGuestbookApi } from "@/app/api/admin/guestbook";
 import { handleContactApi } from "@/app/api/admin/contact";
 import { handlePublicationsApi } from "@/app/api/admin/publications";
 import { handleEventsApi } from "@/app/api/admin/events";
+import { handleCommunicationApi } from "@/app/api/admin/communication";
 import { handleVideosApi } from "@/app/api/admin/videos";
 import { handleR2CleanupApi } from "@/app/api/admin/r2-cleanup";
 import { handleOutingSettingsApi } from "@/app/api/admin/outing-settings";
@@ -88,6 +96,7 @@ import {
   AdminPresencePage,
   AdminFamiliesPage,
   AdminNotificationsPage,
+  AdminCommunicationPage,
   AdminReservationsPage,
   AdminReservationsPrintPage,
   AdminReservationsCheckinPage,
@@ -103,6 +112,11 @@ import { MusicianDisponibilites } from "@/app/musician/MusicianDisponibilites";
 import { getCachedResponse, cacheResponse, shouldCachePath } from "@/lib/cache";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { runScheduledTick } from "@/lib/notifications/scheduled";
+import { runCampaignTick } from "@/lib/communication/engine";
+import { routeScheduled } from "@/lib/communication/scheduled";
+import { disabledCampaignTransport } from "@/lib/communication/transport";
+import { communicationOperator } from "@/lib/communication/access";
+import type { CommSection } from "@/lib/communication/api-types";
 
 import { logger } from "@/lib/logger";
 import { canAnswerPresenceOnline } from "@/lib/presence-beta";
@@ -116,6 +130,30 @@ async function adminAuthMiddleware({ request }: { request: Request }) {
     return Response.redirect(new URL("/admin/login", url.origin).toString());
   }
   return { email: user.email, role: user.role };
+}
+
+function communicationPage(section: CommSection) {
+  return async ({ request, params }: { request: Request; params: { id?: string } }) => {
+    const auth = await adminAuthMiddleware({ request });
+    if (auth instanceof Response) return auth;
+    const isOperator = (await communicationOperator(env.DB, auth.email)) !== null;
+    const id = params.id === undefined ? undefined : Number(params.id);
+    if (
+      id !== undefined &&
+      (!/^\d+$/.test(params.id ?? "") || !Number.isSafeInteger(id) || id <= 0)
+    ) {
+      return new Response("Campagne introuvable.", { status: 404 });
+    }
+    return (
+      <AdminCommunicationPage
+        email={auth.email}
+        role={auth.role}
+        section={section}
+        id={id}
+        isOperator={isOperator}
+      />
+    );
+  };
 }
 
 async function musicianAuthMiddleware({ request }: { request: Request }) {
@@ -159,6 +197,26 @@ async function musicianPageAuth({ request }: { request: Request }) {
 }
 
 const app = defineApp([
+  route("/m/c/:token", {
+    get: ({ request, params, cf }) => handleCampaignClick(env.DB, request, params.token, cf),
+    head: ({ request, params, cf }) => handleCampaignClick(env.DB, request, params.token, cf),
+  }),
+  route("/m/o/:token", {
+    get: ({ request, params, cf }) => handleCampaignOpen(env.DB, request, params.token, cf),
+  }),
+  route("/m/u/:token", {
+    get: ({ request, params }) => handleCampaignUnsubscribe(env.DB, request, params.token),
+    head: ({ request, params }) => handleCampaignUnsubscribe(env.DB, request, params.token),
+    post: ({ request, params }) => handleCampaignUnsubscribe(env.DB, request, params.token),
+  }),
+  route("/preferences/:token", {
+    get: ({ request, params }) => handleCampaignPreferences(env.DB, request, params.token),
+    post: ({ request, params }) => handleCampaignPreferences(env.DB, request, params.token),
+  }),
+  route("/r/:slug", {
+    get: ({ request, params, cf }) => handleCampaignRelay(env.DB, request, params.slug, cf),
+    head: ({ request, params, cf }) => handleCampaignRelay(env.DB, request, params.slug, cf),
+  }),
   setCommonHeaders(),
   ({ ctx }) => {
     ctx;
@@ -246,6 +304,7 @@ const app = defineApp([
   }),
 
   route("/api/admin/events", ({ request }: { request: Request }) => handleEventsApi(request)),
+  route("/api/admin/communication/*", ({ request }) => handleCommunicationApi(request)),
   route("/api/admin/videos", ({ request }: { request: Request }) => handleVideosApi(request)),
   route("/api/admin/publications", ({ request }: { request: Request }) =>
     handlePublicationsApi(request)
@@ -467,6 +526,16 @@ const app = defineApp([
       if (auth instanceof Response) return auth;
       return <AdminEventsPage email={auth.email} role={auth.role} />;
     }),
+
+    route("/admin/communication", communicationPage("overview")),
+    route("/admin/communication/campagnes", communicationPage("campagnes")),
+    route("/admin/communication/campagnes/:id", communicationPage("campagne")),
+    route("/admin/communication/calendrier", communicationPage("calendrier")),
+    route("/admin/communication/contacts", communicationPage("contacts")),
+    route("/admin/communication/structures", communicationPage("structures")),
+    route("/admin/communication/modeles", communicationPage("modeles")),
+    route("/admin/communication/statistiques", communicationPage("statistiques")),
+    route("/admin/communication/reglages", communicationPage("reglages")),
 
     route("/admin/videos", async ({ request }: { request: Request }) => {
       const auth = await adminAuthMiddleware({ request });
@@ -727,14 +796,19 @@ export default {
     return response;
   },
   async scheduled(
-    _controller: { scheduledTime: number; cron: string; noRetry(): void },
+    controller: { scheduledTime: number; cron: string; noRetry(): void },
     environment: Env,
     _ctx: ExecutionContext
   ): Promise<void> {
-    try {
-      await runScheduledTick(environment.DB);
-    } catch (error) {
-      logger.error("Échec de la tâche programmée des rappels de présence :", error);
-    }
+    await routeScheduled(
+      controller.cron,
+      () => runScheduledTick(environment.DB),
+      () =>
+        runCampaignTick(environment.DB, {
+          gmailConfigured: false,
+          transport: disabledCampaignTransport,
+          getAccessToken: async () => null,
+        })
+    );
   },
 };

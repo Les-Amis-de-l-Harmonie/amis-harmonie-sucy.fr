@@ -1,0 +1,295 @@
+<mjml lang="fr" dir="ltr">
+  <mj-head>
+    <mj-title>Un mois après la Rencontre, merci&#160;! Rendez-vous sur la piste le 31 janvier</mj-title>
+    <mj-preview>{{field:preheader}}</mj-preview>
+    <mj-font name="Anton" href="https://fonts.googleapis.com/css2?family=Anton&amp;display=swap" />
+    <mj-attributes>
+      <mj-all font-family="Arial, Helvetica, sans-serif" />
+      <mj-text font-size="16px" line-height="26px" color="#2b0b12" />
+      <mj-section padding="0" />
+      <mj-column padding="0" />
+      <!-- Police des titres&#160;: Anton si dispo, sinon Impact (comme le mail du 04/11) -->
+      <mj-class name="display" font-family="Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif" font-style="italic" font-weight="700" text-transform="uppercase" />
+    </mj-attributes>
+    <mj-raw>
+      <meta name="color-scheme" content="light" />
+      <meta name="supported-color-schemes" content="light" />
+    </mj-raw>
+    <mj-style>
+      :root { color-scheme: light; supported-color-schemes: light; }
+      a { color: #7c0e37; }
+      @media only screen and (max-width: 480px) {
+        .ph-box { height: 214px !important; }
+        .h1-big { font-size: 38px !important; line-height: 40px !important; }
+        .h2-sd { font-size: 31px !important; line-height: 34px !important; }
+        .price { font-size: 24px !important; }
+      }
+    </mj-style>
+    <!-- Dégradés&#160;: repli uni pour Outlook (propriété background-color), dégradé ailleurs -->
+    <mj-style inline="inline">
+      .band-rh { background-image: linear-gradient(90deg, #d93a1c 0%, #7c0e37 100%) !important; }
+      .band-rh > table { background: transparent !important; }
+      .band-sd { background-image: linear-gradient(90deg, #a21caf 0%, #6d28d9 55%, #3730a3 100%) !important; }
+      .band-sd > table { background: transparent !important; }
+    </mj-style>
+  </mj-head>
+
+  <mj-body width="600px" background-color="#f5921e">
+    <!-- En-tête&#160;: nom de l'association -->
+    <mj-section background-color="#5e0b2c" padding="0">
+      <mj-column padding="12px 16px">
+        <mj-text align="center" padding="0" color="#ffffff" font-size="13px" line-height="18px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase">
+          Les Amis de l'Harmonie de Sucy-en-Brie
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#b82a1b" css-class="band-rh" padding="0">
+      <mj-column padding="26px 24px 24px 24px">
+        <mj-text align="left" padding="0 0 8px 0" color="#ffb84d" font-size="14px" line-height="20px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase">
+          Rencontre d'Harmonies · samedi 14 novembre 2026
+        </mj-text>
+        <mj-text mj-class="display" css-class="h1-big" align="left" padding="0" color="#ffffff" font-size="46px" line-height="48px" letter-spacing="0.5px">
+          <h1 style="margin: 0; padding: 0; font-family: Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif; font-size: inherit; line-height: inherit; font-weight: 700; font-style: italic; text-transform: uppercase; letter-spacing: 0.5px; color: #ffffff;">Merci d'être venus&#160;!</h1>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Liseré à trois couleurs -->
+    <mj-section background-color="#f5921e" padding="0">
+      <mj-group>
+        <mj-column width="46%" background-color="#f5921e"><mj-spacer height="6px" /></mj-column>
+        <mj-column width="34%" background-color="#ffb84d"><mj-spacer height="6px" /></mj-column>
+        <mj-column width="20%" background-color="#d93a1c"><mj-spacer height="6px" /></mj-column>
+      </mj-group>
+    </mj-section>
+
+    <mj-section background-color="#fff1dc" padding="0">
+      <mj-column padding="32px 28px 8px 28px">
+        <mj-text padding="0 0 14px 0" font-size="21px" line-height="28px" font-weight="700" color="#7c0e37">
+          Chères amies, chers amis,
+        </mj-text>
+        <mj-text padding="0 0 16px 0">
+          Un mois déjà depuis la Rencontre d’Harmonies du 14 novembre&#160;! De ma place parmi les saxophones, je garde surtout le souvenir du final&#160;: 80 musiciens réunis sur scène et, en face de nous, une salle presque pleine.
+        </mj-text>
+        <mj-text padding="0 0 24px 0">Au nom des musiciens de Sucy et de Villecresnes, des élèves du conservatoire et des bénévoles, merci pour votre accueil et vos applaudissements. Ils ont fait de ce samedi un très beau souvenir pour nous tous.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#6d28d9" css-class="band-sd" padding="0">
+      <mj-column><mj-spacer height="8px" /></mj-column>
+    </mj-section>
+
+    <mj-section background-color="#1b0a3f" padding="0">
+      <mj-column padding="32px 28px 24px 28px">
+        <mj-text align="left" padding="0 0 10px 0" color="#f0abfc" font-size="14px" line-height="20px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase">
+          Sucy Dansant · Dimanche 31 janvier 2027
+        </mj-text>
+        <mj-text mj-class="display" css-class="h2-sd" align="left" padding="0 0 16px 0" color="#ffffff" font-size="36px" line-height="40px" letter-spacing="0.5px">
+          <h2 style="margin: 0; padding: 0; font-family: Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif; font-size: inherit; line-height: inherit; font-weight: 700; font-style: italic; text-transform: uppercase; letter-spacing: 0.5px; color: #ffffff;">Même salle, cette fois on danse&#160;!</h2>
+        </mj-text>
+        <mj-text padding="0" color="#f0abfc" font-size="19px" line-height="27px" font-weight="700">
+          Dimanche 31 janvier, on vous laisse la piste.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Visuel du thé dansant (cliquable) -->
+    <mj-section background-color="#1b0a3f" padding="0">
+      <mj-column>
+        <mj-image
+          src="https://amis-harmonie-sucy.fr/images/emails/sucy-dansant-2027/affiche.jpg"
+          href="{{link:affiche}}"
+          alt="Affiche de Sucy Dansant&#160;: un couple de danseurs devant les musiciens de l’Harmonie. Thé dansant concert, dimanche 31 janvier 2027 à 14h, Espace Jean-Marie Poirier, Sucy-en-Brie"
+          width="600px"
+          padding="0"
+          fluid-on-mobile="true"
+        />
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#1b0a3f" padding="0">
+      <mj-column padding="24px 28px 24px 28px">
+        <mj-text padding="0 0 16px 0" color="#ede9fe">
+          En novembre, vous étiez dans le public. Le 31 janvier, nous aimerions vous retrouver à l’Espace Jean-Marie Poirier pour <b>Sucy Dansant</b>, le nouveau nom de notre thé dansant.
+        </mj-text>
+        <mj-text padding="0" color="#ede9fe">
+          Nous serons 40 musiciens sur scène. Sur la piste, les deux danseurs de ProviDanse vous montreront les pas. Et si vous venez sans partenaire, les taxi-danseurs seront là pour vous inviter.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Bandeau des danses -->
+    <mj-section background-color="#6d28d9" css-class="band-sd" padding="0">
+      <mj-column padding="14px 20px">
+        <mj-text align="center" padding="0" color="#ffffff" font-size="13px" line-height="24px" font-weight="700" letter-spacing="1.4px" text-transform="uppercase">
+          Danses en ligne <span style="color: #f0abfc;">&#10022;</span> Bachata <span style="color: #f0abfc;">&#10022;</span> Kuduro <span style="color: #f0abfc;">&#10022;</span> Madison <span style="color: #f0abfc;">&#10022;</span> Salsa <span style="color: #f0abfc;">&#10022;</span> Rock <span style="color: #f0abfc;">&#10022;</span> Pop <span style="color: #f0abfc;">&#10022;</span> Disco <span style="color: #f0abfc;">&#10022;</span> Tango <span style="color: #f0abfc;">&#10022;</span> Country
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Phrase forte -->
+    <mj-section background-color="#1b0a3f" padding="0">
+      <mj-column padding="28px 28px 8px 28px">
+        <mj-text mj-class="display" align="center" padding="0" color="#ffffff" font-size="26px" line-height="32px" letter-spacing="0.5px">
+          Qui vous accompagnait au concert&#160;? Proposez-lui une danse&#160;!
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Infos pratiques -->
+    <mj-section background-color="#1b0a3f" padding="0">
+      <mj-column
+        padding="20px 28px 8px 28px"
+        inner-background-color="#2d1566"
+        inner-border-left="6px solid #e879f9"
+        inner-border-radius="10px"
+      >
+        <mj-text padding="18px 18px 4px 18px" color="#f0abfc" font-size="12px" line-height="16px" font-weight="700" letter-spacing="1.5px" text-transform="uppercase">
+          Infos pratiques
+        </mj-text>
+        <mj-table padding="0 18px 14px 18px" font-size="16px" line-height="24px" color="#ffffff" cellpadding="0" cellspacing="0">
+          <tr>
+            <td valign="top" style="width: 78px; padding: 8px 10px 8px 0; font-size: 12px; line-height: 24px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #f0abfc;">Quand</td>
+            <td valign="top" style="padding: 8px 0; color: #ffffff;">dimanche 31 janvier 2027, de 14h à 18h (ouverture des portes à 13h30)</td>
+          </tr>
+          <tr>
+            <td valign="top" style="width: 78px; padding: 8px 10px 8px 0; border-top: 1px dashed #6d4bb5; font-size: 12px; line-height: 24px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #f0abfc;">Où</td>
+            <td valign="top" style="padding: 8px 0; border-top: 1px dashed #6d4bb5; color: #ffffff;">Espace <span style="white-space: nowrap;">Jean-Marie</span> Poirier, 1 esplanade du 18 Juin 1940, 94370 <span style="white-space: nowrap;">Sucy-en-Brie</span></td>
+          </tr>
+          <tr>
+            <td valign="top" style="width: 78px; padding: 8px 10px 8px 0; border-top: 1px dashed #6d4bb5; font-size: 12px; line-height: 24px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #f0abfc;">Inclus</td>
+            <td valign="top" style="padding: 8px 0; border-top: 1px dashed #6d4bb5; color: #ffffff;">pause gourmande offerte (pétillant, pâtisserie et fruit)</td>
+          </tr>
+          <tr>
+            <td valign="top" style="width: 78px; padding: 8px 10px 8px 0; border-top: 1px dashed #6d4bb5; font-size: 12px; line-height: 24px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #f0abfc;">Et aussi</td>
+            <td valign="top" style="padding: 8px 0; border-top: 1px dashed #6d4bb5; color: #ffffff;">tombola culturelle, avec des places de spectacles à gagner</td>
+          </tr>
+        </mj-table>
+      </mj-column>
+    </mj-section>
+
+    <!-- Tarifs&#160;: carte claire pour une lecture facile -->
+    <mj-section background-color="#1b0a3f" padding="0">
+      <mj-column
+        padding="16px 28px 8px 28px"
+        inner-background-color="#faf5ff"
+        inner-border-radius="10px"
+      >
+        <mj-text mj-class="display" padding="18px 18px 4px 18px" color="#6d28d9" font-size="24px" line-height="30px" letter-spacing="0.5px">
+          <h3 style="margin: 0; padding: 0; font-family: Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif; font-size: inherit; line-height: inherit; font-weight: 700; font-style: italic; text-transform: uppercase; letter-spacing: 0.5px; color: #6d28d9;">Tarifs</h3>
+        </mj-text>
+        <mj-table padding="0 18px 4px 18px" font-size="16px" line-height="22px" color="#1b0a3f" cellpadding="0" cellspacing="0">
+          <tr>
+            <td valign="middle" style="padding: 12px 12px 12px 0; color: #1b0a3f; font-weight: 700;">Tarif classique</td>
+            <td class="price" align="right" valign="middle" style="padding: 12px 0; white-space: nowrap; font-family: Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif; font-size: 28px; line-height: 32px; font-weight: 700; font-style: italic; color: #6d28d9;">25&#160;€</td>
+          </tr>
+          <tr>
+            <td valign="middle" style="padding: 12px 12px 12px 8px; border-top: 1px dashed #c4b5fd;  color: #1b0a3f; font-weight: 700;">Adhérent Les Amis de l'Harmonie<br /><span style="font-size: 14px; line-height: 20px; font-weight: 400; color: #4c1d95;">(adhésion 2026-2027)</span></td>
+            <td class="price" align="right" valign="middle" style="padding: 12px 8px 12px 0; border-top: 1px dashed #c4b5fd;  white-space: nowrap; font-family: Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif; font-size: 28px; line-height: 32px; font-weight: 700; font-style: italic; color: #6d28d9;">15&#160;€</td>
+          </tr>
+          <tr>
+            <td valign="middle" style="padding: 12px 12px 12px 0; border-top: 1px dashed #c4b5fd; color: #1b0a3f; font-weight: 700;">Danseur en club*</td>
+            <td class="price" align="right" valign="middle" style="padding: 12px 0; border-top: 1px dashed #c4b5fd; white-space: nowrap; font-family: Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif; font-size: 28px; line-height: 32px; font-weight: 700; font-style: italic; color: #6d28d9;">20&#160;€</td>
+          </tr>
+          <tr>
+            <td valign="middle" style="padding: 12px 12px 12px 0; border-top: 1px dashed #c4b5fd; color: #1b0a3f; font-weight: 700;">Adhérent d'une association partenaire*<br /><span style="font-size: 14px; line-height: 20px; font-weight: 400; color: #4c1d95;">(Club Montaleau, Confrérie des Coteaux, SLA, Kifékoi?)</span></td>
+            <td class="price" align="right" valign="middle" style="padding: 12px 0; border-top: 1px dashed #c4b5fd; white-space: nowrap; font-family: Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif; font-size: 28px; line-height: 32px; font-weight: 700; font-style: italic; color: #6d28d9;">20&#160;€</td>
+          </tr>
+          <tr>
+            <td valign="middle" style="padding: 12px 12px 12px 0; border-top: 1px dashed #c4b5fd; color: #1b0a3f; font-weight: 700;">Enfant<br /><span style="font-size: 14px; line-height: 20px; font-weight: 400; color: #4c1d95;">(moins de 18 ans)</span></td>
+            <td class="price" align="right" valign="middle" style="padding: 12px 0; border-top: 1px dashed #c4b5fd; white-space: nowrap; font-family: Anton, Impact, 'Haettenschweiler', 'Arial Narrow Bold', 'Arial Narrow', Arial, sans-serif; font-size: 28px; line-height: 32px; font-weight: 700; font-style: italic; color: #6d28d9;">10&#160;€</td>
+          </tr>
+        </mj-table>
+        <mj-text padding="0 18px 18px 18px" color="#4c1d95" font-size="14px" line-height="20px">
+          * Un justificatif pourra vous être demandé.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Bouton de réservation + liens -->
+    <mj-section background-color="#1b0a3f" padding="0">
+      <mj-column padding="28px 28px 8px 28px">
+        <mj-button
+          href="{{link:reserver}}"
+          mj-class="display"
+          background-color="#c026d3"
+          color="#ffffff"
+          font-size="24px"
+          line-height="28px"
+          letter-spacing="1px"
+          border-bottom="5px solid #701a75"
+          border-radius="8px"
+          inner-padding="16px 20px 14px 20px"
+          padding="0"
+          width="100%"
+        >
+          Je réserve ma place
+        </mj-button>
+        <mj-text align="center" padding="14px 0 0 0" color="#ede9fe" font-size="15px" line-height="22px">
+          Billetterie en ligne sur HelloAsso, ou par téléphone au <a href="tel:+33783511741" style="color: #f0abfc; font-weight: 700; text-decoration: underline; white-space: nowrap;">07 83 51 17 41</a>.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#1b0a3f" padding="0">
+      <mj-column padding="12px 28px 32px 28px">
+        <mj-text align="center" padding="0 0 10px 0" font-size="15px" line-height="22px">
+          <a href="{{link:page_evenement}}" style="color: #f0abfc; text-decoration: underline;">Tout savoir sur Sucy Dansant</a>
+        </mj-text>
+        <mj-text align="center" padding="0" font-size="15px" line-height="22px">
+          <a href="{{link:video_2026}}" style="color: #f0abfc; text-decoration: underline;">Un avant-goût de l'ambiance&#160;: la vidéo du Thé Dansant 2026</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#6d28d9" css-class="band-sd" padding="0">
+      <mj-column><mj-spacer height="8px" /></mj-column>
+    </mj-section>
+
+    <mj-section background-color="#fff1dc" padding="0">
+      <mj-column padding="32px 28px 32px 28px">
+        <mj-text mj-class="display" padding="0 0 6px 0" color="#7c0e37" font-size="26px" line-height="32px" letter-spacing="0.5px">
+          Encore merci pour vos applaudissements&#160;!
+        </mj-text>
+        <mj-text padding="0" font-weight="700" color="#7c0e37">
+          Pour toute l’équipe des Amis de l’Harmonie,
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+<mj-section background-color="#ffffff"><mj-column><mj-text padding="0 12px"><div data-smartmail="gmail_signature"><div dir="ltr"><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse" width="100%" dir="ltr"><tr><td dir="ltr" style="font-family:sans-serif,sans-serif;font-size:12px;color:#626262;text-align:left"><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse" width="100%"><tr><td style="line-height:18px"><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse"><tr><td height="25" width="100%" style="font-size:25px;line-height:25px">   </td></tr></table><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse"><tr><td height="18" width="100%" style="font-size:18px;line-height:18px">   </td></tr></table></td></tr></table><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse;max-width:550px"><tr><td valign="middle" style="line-height:1;width:68px"><img src="https://cdn.signite.io/a4747/117002/conversions/logo-thumb.png" border="0" alt="" width="68" style="display:block"></td><td width="20" style="min-width:20px"> </td><td width="2" style="min-width:1px" bgcolor="#EAEAEA"></td><td width="20" style="min-width:20px"> </td><td valign="middle"><div style="font-size:12px"><table cellpadding="0" cellspacing="0" border="0" style="float:none;font-size:12px;font-family:sans-serif;color:#626262;border-collapse:collapse" width="100%"><tr><td align="left" style="line-height:21px"><b style="color:#626262;font-family:sans-serif"> Maxime Leduc </b><br><div style="color:#a4a4a4;font-family:sans-serif"> Président</div></td></tr></table><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse"><tr><td height="12" width="100%" style="font-size:12px;line-height:12px">   </td></tr></table><div><div style="line-height:1;white-space:normal;overflow-wrap:anywhere"><table cellpadding="0" cellspacing="0" border="0" style="float:none;font-size:12px;font-family:sans-serif;color:#626262;border-collapse:collapse" width="100%"><tr><td valign="middle" height="20" style="font-size:12px;line-height:15px"><span style="color:#626262;font-family:sans-serif"> Les Amis de l&#39;Harmonie de Sucy-en-Brie </span></td></tr></table></div></div><div><div style="line-height:1;white-space:normal;overflow-wrap:anywhere"><table cellpadding="0" cellspacing="0" border="0" style="float:none;font-size:12px;font-family:sans-serif;color:#626262;border-collapse:collapse" width="100%"><tr><td valign="middle" height="20" style="font-size:12px;line-height:15px"><span style="color:#626262;font-family:sans-serif"> 14 Rue du Clos de Pacy </span></td></tr></table></div></div><div><div style="line-height:1;white-space:normal;overflow-wrap:anywhere"><table cellpadding="0" cellspacing="0" border="0" style="float:none;font-size:12px;font-family:sans-serif;color:#626262;border-collapse:collapse" width="100%"><tr><td valign="middle" height="20" style="font-size:12px;line-height:15px"><span style="color:#626262;font-family:sans-serif"> 94370 Sucy-en-Brie </span></td></tr></table></div></div><div><div style="line-height:1;white-space:normal;overflow-wrap:anywhere"><table cellpadding="0" cellspacing="0" border="0" style="float:none;font-size:12px;font-family:sans-serif;color:#626262;border-collapse:collapse" width="100%"><tr><td valign="middle" height="20" style="font-size:12px;line-height:15px"><span style="font-family:sans-serif">Téléphone:</span><a href="tel:0783511741" style="color:#626262;text-decoration:none;font-family:sans-serif" target="_blank"> 0783511741 </a></td></tr></table></div></div><div><div style="line-height:1;white-space:normal;overflow-wrap:anywhere"><table cellpadding="0" cellspacing="0" border="0" style="float:none;font-size:12px;font-family:sans-serif;color:#626262;border-collapse:collapse" width="100%"><tr><td valign="middle" height="20" style="font-size:12px;line-height:15px"><span style="font-family:sans-serif">Email:</span><a href="mailto:maxime@amis-harmonie-sucy.fr" style="color:#626262;text-decoration:none;font-family:sans-serif" dir="ltr" target="_blank"> maxime@amis-harmonie-sucy.fr </a></td></tr></table></div></div><div><div style="line-height:1;white-space:normal;overflow-wrap:anywhere"><table cellpadding="0" cellspacing="0" border="0" style="float:none;font-size:12px;font-family:sans-serif;color:#626262;border-collapse:collapse" width="100%"><tr><td valign="middle" height="20" style="font-size:12px;line-height:15px"><span style="font-family:sans-serif">Site Internet:</span><a href="{{link:site_signature}}" style="color:#626262;text-decoration:none;font-family:sans-serif" dir="ltr" target="_blank"> www.amis-harmonie-sucy.fr </a></td></tr></table></div></div><div><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse"><tr><td height="15" width="100%" style="font-size:15px;line-height:15px">   </td></tr></table><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse"><tr><td style="line-height:1"><div style="background-color:#f70000;border-radius:50%"><a href="{{link:youtube}}" style="color:#626262;text-decoration:none;font-family:sans-serif" dir="ltr" target="_blank"><img src="https://cdn.signite.io/static/design/set1/youtube@2.png" border="0" width="28" height="28" alt="" style="display:block"></a></div></td><td width="5"></td><td style="line-height:1"><div style="background-color:#cb0068;border-radius:50%"><a href="{{link:instagram}}" style="color:#626262;text-decoration:none;font-family:sans-serif" dir="ltr" target="_blank"><img src="https://cdn.signite.io/static/design/set1/instagram@2.png" border="0" width="28" height="28" alt="" style="display:block"></a></div></td><td width="5"></td><td style="line-height:1"><div style="background-color:#4064ac;border-radius:50%"><a href="{{link:facebook}}" style="color:#626262;text-decoration:none;font-family:sans-serif" dir="ltr" target="_blank"><img src="https://cdn.signite.io/static/design/set1/facebook@2.png" border="0" width="28" height="28" alt="" style="display:block"></a></div></td></tr></table></div></div></td></tr></table><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse" align="left"><tr><td height="20" width="100%" style="font-size:20px;line-height:20px">   </td></tr></table><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse"><tr><td height="5" width="100%" style="font-size:5px;line-height:5px">   </td></tr></table></td></tr><tr><td height="1" width="100%" style="line-height:1px"><img src="https://cdn.signite.io/static/spacer.gif" width="100%" height="1" border="0" style="display:block" alt=""></td></tr></table><table cellpadding="0" cellspacing="0" border="0" style="float:none;border-collapse:collapse"><tr><td height="5" width="100%" style="font-size:5px;line-height:5px">   </td></tr></table><table><tr><td height="1" width="100%" style="line-height:1px"><img src="https://cdn.signite.io/static/spacer.gif" width="100%" height="1" border="0" style="display:block" alt=""></td></tr></table></div></div></mj-text></mj-column></mj-section>
+    <mj-section background-color="#2b0b12" padding="0">
+      <mj-column padding="28px 24px 0 24px">
+        <mj-image
+          src="https://amis-harmonie-sucy.fr/images/emails/rencontre-2026/logo-ladh.png"
+          alt="Les Amis de l'Harmonie de Sucy-en-Brie"
+          width="80px"
+          height="80px"
+          padding="0"
+          align="center"
+          border-radius="12px"
+        />
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#2b0b12" padding="0">
+      <mj-column padding="16px 24px 0 24px">
+        <mj-text align="center" padding="0" color="#f3d9c0" font-size="14px" line-height="22px">
+          Les Amis de l'Harmonie de <span style="white-space: nowrap;">Sucy-en-Brie</span> · <span style="white-space: nowrap;">14 rue du Clos de Pacy,</span> <span style="white-space: nowrap;">94370 Sucy-en-Brie</span>
+        </mj-text>
+        <mj-text align="center" padding="8px 0 0 0" color="#f3d9c0" font-size="14px" line-height="22px">
+          <a href="{{link:site}}" style="color: #ffb84d; text-decoration: underline;">amis-harmonie-sucy.fr</a> · <a href="mailto:contact@amis-harmonie-sucy.fr" style="color: #ffb84d; text-decoration: underline;">contact@amis-harmonie-sucy.fr</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#2b0b12" padding="0">
+      <mj-column padding="14px 28px 30px 28px">
+        <mj-text align="center" padding="0" color="#d9b9a0" font-size="13px" line-height="20px">
+          Vous recevez ce message parce que vous avez accepté de recevoir les invitations des Amis de l’Harmonie.<br />
+          <a href="{{unsubscribe_url}}" style="color: #ffb84d; text-decoration: underline;">Se désinscrire</a> · <a href="{{preferences_url}}" style="color: #ffb84d; text-decoration: underline;">Gérer mes préférences</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-raw>{{open_pixel}}</mj-raw>
+  </mj-body>
+</mjml>
