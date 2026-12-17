@@ -3,6 +3,7 @@ import { FOOTER_TEXT } from "./footer";
 import { SUCY_DANSANT_2027_ADHERENTS_HTML } from "./mjml/sucy-dansant-2027-adherents-html";
 import { SUCY_DANSANT_2027_CLUBS_HTML } from "./mjml/sucy-dansant-2027-clubs-html";
 import { SUCY_DANSANT_2027_MERCI_HTML } from "./mjml/sucy-dansant-2027-merci-html";
+import { SUCY_DANSANT_2027_MERCI_INSCRITS_HTML } from "./mjml/sucy-dansant-2027-merci-inscrits-html";
 import { SUCY_DANSANT_2027_PARTENAIRES_HTML } from "./mjml/sucy-dansant-2027-partenaires-html";
 import { SUCY_DANSANT_2027_PUBLIC_HTML } from "./mjml/sucy-dansant-2027-public-html";
 import { linkMarker } from "./types";
@@ -83,6 +84,29 @@ Au nom des musiciens de Sucy et de Villecresnes, des élèves du conservatoire e
     ],
     callout: "Qui vous accompagnait au concert ? Proposez-lui une danse !",
     closing: "Encore merci pour vos applaudissements !",
+  },
+  {
+    key: "merci-inscrits",
+    audience: "Remerciements Rencontre d’Harmonies (inscrits)",
+    html: SUCY_DANSANT_2027_MERCI_INSCRITS_HTML,
+    subject: "Merci pour votre inscription à la Rencontre ! Rendez-vous sur la piste le 31 janvier",
+    preheader: "Du final à 80 musiciens au prochain rendez-vous de l’Harmonie à Sucy.",
+    introduction: `Rencontre d’Harmonies · samedi 14 novembre 2026
+Merci de votre inscription !
+
+Chères amies, chers amis,
+
+Un mois déjà depuis la Rencontre d’Harmonies du 14 novembre ! Merci de vous y être inscrits. De ma place parmi les saxophones, je garde surtout le souvenir du final : 80 musiciens réunis sur scène et, en face de nous, une salle presque pleine.
+
+Au nom des musiciens de Sucy et de Villecresnes, des élèves du conservatoire et des bénévoles, merci pour votre intérêt. Que vous ayez pu venir ou non ce jour-là, nous serions heureux de vous retrouver très bientôt.`,
+    heading: "Même salle, cette fois on danse !",
+    lead: "Dimanche 31 janvier, on vous laisse la piste.",
+    paragraphs: [
+      "Le 31 janvier, nous aimerions vous accueillir à l’Espace Jean-Marie Poirier pour Sucy Dansant, le nouveau nom de notre thé dansant.",
+      "Nous serons 40 musiciens sur scène. Sur la piste, les deux danseurs de ProviDanse vous montreront les pas. Et si vous venez sans partenaire, les taxi-danseurs seront là pour vous inviter.",
+    ],
+    callout: "En famille ou entre amis, entrez dans la danse !",
+    closing: "Au plaisir de vous retrouver sur la piste !",
   },
   {
     key: "adherents",
