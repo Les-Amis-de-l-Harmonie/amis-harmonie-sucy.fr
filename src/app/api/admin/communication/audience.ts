@@ -9,7 +9,11 @@ import type {
   SuppressionList,
   SuppressionSearchInput,
 } from "@/lib/communication/api-types";
-import { grantConsentStatement, withdrawConsentStatements } from "@/lib/communication/consent";
+import {
+  grantConsentStatement,
+  openTrackingStatements,
+  withdrawConsentStatements,
+} from "@/lib/communication/consent";
 import { auditStatement } from "@/lib/communication/audit";
 import { addressFingerprint } from "@/lib/communication/gmail-secrets";
 import { previewSegment } from "@/lib/communication/segments";
@@ -41,8 +45,7 @@ const selectContact = `SELECT c.id,c.email_normalized AS email,c.first_name AS f
   (SELECT json_group_array(tag) FROM (SELECT tag FROM comm_contact_tags WHERE contact_id=c.id ORDER BY tag)) AS tagsJson,
   CASE WHEN EXISTS (SELECT 1 FROM comm_consents WHERE contact_id=c.id AND purpose='newsletter' AND withdrawn_at IS NULL) THEN 'granted'
     WHEN EXISTS (SELECT 1 FROM comm_consents WHERE contact_id=c.id AND purpose='newsletter') THEN 'withdrawn' ELSE 'none' END AS newsletter,
-  CASE WHEN EXISTS (SELECT 1 FROM comm_consents WHERE contact_id=c.id AND purpose='tracking' AND withdrawn_at IS NULL) THEN 'granted'
-    WHEN EXISTS (SELECT 1 FROM comm_consents WHERE contact_id=c.id AND purpose='tracking') THEN 'withdrawn' ELSE 'none' END AS tracking
+  CASE WHEN c.open_tracking_opt_out_at IS NULL THEN 'active' ELSE 'refused' END AS tracking
   FROM comm_contacts c LEFT JOIN comm_suppressions s ON s.email_normalized=c.email_normalized`;
 type ContactRow = Omit<ContactSummary, "tags"> & { tagsJson: string; notes: string | null };
 
@@ -199,18 +202,20 @@ export async function setContactConsent(ctx: CommRequest, id: number): Promise<C
   const { db, at } = ctx;
   required(await db.prepare("SELECT id FROM comm_contacts WHERE id=?").bind(id).first(), "Contact");
   const statements =
-    input.action === "grant"
-      ? [
-          grantConsentStatement(db, {
-            contactId: id,
-            purpose: input.purpose,
-            grantedAt: at,
-            at,
-            source: "Opérateur",
-            proof: input.proof,
-          }),
-        ]
-      : withdrawConsentStatements(db, id, input.purpose, at, null, input.proof);
+    input.purpose === "tracking"
+      ? openTrackingStatements(db, id, input.action === "grant", at)
+      : input.action === "grant"
+        ? [
+            grantConsentStatement(db, {
+              contactId: id,
+              purpose: input.purpose,
+              grantedAt: at,
+              at,
+              source: "Opérateur",
+              proof: input.proof,
+            }),
+          ]
+        : withdrawConsentStatements(db, id, input.purpose, at, null, input.proof);
   await update(
     ctx,
     [

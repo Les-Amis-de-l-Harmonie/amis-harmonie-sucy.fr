@@ -64,16 +64,16 @@ describe("SettingsPage", () => {
     expect(put.body).toMatchObject({ mode: "on", dailyCap: 100, batchSize: 10 });
   });
 
-  it("avertit qu'un consentement spécifique est requis pour le pixel d'ouverture", async () => {
+  it("signale l'écart CNIL quand le pixel d'ouverture est activé sans consentement", async () => {
     const user = userEvent.setup();
     mockApi({ "GET /settings": settings(), ...auditRoute });
     render(<SettingsPage />);
 
     const checkbox = await screen.findByRole("checkbox", { name: /pixel d'ouverture/ });
     expect(checkbox).not.toBeChecked();
-    expect(screen.queryByText(/consentement spécifique est requis/)).toBeNull();
+    expect(screen.queryByText(/sans consentement préalable/)).toBeNull();
     await user.click(checkbox);
-    expect(screen.getByText(/consentement spécifique est requis/)).toBeInTheDocument();
+    expect(screen.getByText(/sans consentement préalable/)).toBeInTheDocument();
   });
 
   it("refuse d'enregistrer une fenêtre horaire à l'envers", async () => {

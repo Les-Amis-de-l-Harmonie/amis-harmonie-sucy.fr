@@ -191,7 +191,16 @@ describe("API admin Communication", () => {
           proof: "Demande de test",
         })
       ).data
-    ).toMatchObject({ tracking: "withdrawn", newsletter: "granted" });
+    ).toMatchObject({ tracking: "refused", newsletter: "granted" });
+    expect(
+      (
+        await call("POST", `/contacts/${id}/consent`, {
+          purpose: "tracking",
+          action: "grant",
+          proof: "Levée de l'opposition",
+        })
+      ).data
+    ).toMatchObject({ tracking: "active", newsletter: "granted" });
     expect(
       (
         await call("POST", "/suppressions", {

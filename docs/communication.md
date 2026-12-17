@@ -26,8 +26,15 @@ des pages `/admin/communication/*`.
   l'appartenance à `comm_operators` (sinon 403 / page « Accès réservé »).
 - **Aucune approbation automatique.** Une vague n'est approuvée que par un clic d'opérateur,
   après un essai réel réussi pour toutes les versions figées.
-- **Pixel d'ouverture** : construit, **désactivé par défaut** (réglage global) et inséré
-  uniquement pour les contacts ayant un consentement `tracking` actif au moment du gel.
+- **Pixel d'ouverture** : réglage global (`open_tracking_enabled`). **Décision du président du
+  17/12/2026** : quand le réglage est actif, le pixel est inséré **sans consentement préalable**
+  pour tous les contacts, sauf opposition (`comm_contacts.open_tracking_opt_out_at`, migration
+  0026), avec le suivi individuel `comm_opens`. C'est un écart assumé avec la recommandation CNIL du
+  12/03/2026 (point 3.1 : consentement requis pour mesurer la performance des campagnes).
+  Contreparties : phrase dans le pied de chaque e-mail, paragraphe dans les mentions légales
+  (`src/app/pages/Legal.tsx`), opposition sur la page de préférences ou par l'opérateur (fiche
+  contact, « Mesure d'ouverture » + Retirer). L'opposition efface les `comm_opens` de la personne.
+  Le consentement `tracking` n'est plus lu ; un retrait antérieur a été converti en opposition.
 - **Clics** : comptés de façon agrégée par lien et par jour, sans identifiant de personne,
   sans cookie, sans IP ni user-agent stockés. Pas de suivi individuel des clics en v1.
 - **HelloAsso** : pas d'API. On compte les clics sortants vers la billetterie.
@@ -59,7 +66,7 @@ Toutes les dates en UTC ISO 8601. Adresses normalisées : `trim().toLowerCase()`
 | `comm_links(id, wave_version_id, link_key, token UNIQUE, destination_url, label)`                                                                                                                                                                                                | Redirections : uniquement par jeton opaque.                                                                                                                                                                                            |
 | `comm_sends(id, wave_id, wave_version_id, contact_id, email_normalized, status, claim_token, claimed_at, attempted_at, provider_message_id, error_code, excluded_reason, unsub_token UNIQUE, open_token UNIQUE NULL, created_at, updated_at, UNIQUE(wave_id, email_normalized))` | File d'envoi. Index `(wave_id, status)`.                                                                                                                                                                                               |
 | `comm_link_clicks_daily(link_id, day, raw_count, filtered_count, PK(link_id, day))`                                                                                                                                                                                              | Compteurs agrégés.                                                                                                                                                                                                                     |
-| `comm_opens(send_id PK, first_at, last_at, count)`                                                                                                                                                                                                                               | Uniquement si pixel actif et consentement `tracking`. Purge à 13 mois.                                                                                                                                                                 |
+| `comm_opens(send_id PK, first_at, last_at, count)`                                                                                                                                                                                                                               | Si pixel actif et pas d'opposition de la personne. Purge à 13 mois.                                                                                                                                                                 |
 | `comm_opens_daily(wave_version_id, day, count, PK(wave_version_id, day))`                                                                                                                                                                                                        | Agrégat des chargements détectés.                                                                                                                                                                                                      |
 | `comm_relay_visits_daily(structure_id, day, count, PK(structure_id, day))`                                                                                                                                                                                                       | Visites via `/r/:slug`.                                                                                                                                                                                                                |
 | `comm_test_sends(id, wave_id, wave_version_id, content_hash, recipient, status, provider_message_id, error_code, created_at)`                                                                                                                                                    | Essais.                                                                                                                                                                                                                                |
@@ -132,7 +139,7 @@ status='pending' … LIMIT ?) AND status='pending' RETURNING …`.
   retire le consentement `newsletter` et marque `free_reservations.unsubscribed_at` pour la
   même adresse.
 - `GET/POST /preferences/:pref_token` : centre de préférences (newsletter oui/non,
-  mesure d'ouverture oui/non), sans compte.
+  mesure d'ouverture oui/non : « non » enregistre l'opposition), sans compte.
 - `GET /r/:slug` : lien de relais d'une structure ⇒ compteur du jour, 302 vers
   `relay_target_url` (sinon page de l'événement de la campagne en cours, sinon l'accueil).
 
@@ -283,7 +290,7 @@ nouvelle ligne ; l'import n'ajoute jamais d'accord daté d'avant un retrait exis
 `free_reservations.newsletter_opt_in = 0, unsubscribed_at = now` pour l'adresse, uniquement pour les
 lignes dont `newsletter_opt_in = 1` (`updated_at = datetime('now')`). « Newsletter oui »
 par la personne lève seulement une suppression `unsubscribe`. Pixel inséré à l'envoi et compté
-seulement si le consentement `tracking` est encore actif ; son retrait efface les `comm_opens`.
+seulement si la personne ne s'y est pas opposée ; l'opposition efface les `comm_opens`.
 
 **Schéma `0022`** : `IF NOT EXISTS` / `INSERT OR IGNORE` partout (la migration est rejouée sous
 `node:sqlite` dans les tests). Pas de `CHECK` sur les énumérations (validation TypeScript,

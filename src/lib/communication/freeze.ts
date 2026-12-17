@@ -100,8 +100,7 @@ export async function freezeWave(
       .prepare(
         `SELECT c.id, c.email_normalized,
       (SELECT json_group_array(tag) FROM comm_contact_tags WHERE contact_id = c.id) AS tags,
-      EXISTS (SELECT 1 FROM comm_consents WHERE contact_id = c.id AND purpose = 'tracking'
-        AND withdrawn_at IS NULL) AS tracking
+      (c.open_tracking_opt_out_at IS NULL) AS tracking
       FROM comm_contacts c WHERE EXISTS (SELECT 1 FROM comm_consents WHERE contact_id = c.id
         AND purpose = 'newsletter' AND withdrawn_at IS NULL)
       AND NOT EXISTS (SELECT 1 FROM comm_suppressions WHERE email_normalized = c.email_normalized)
@@ -219,8 +218,7 @@ export async function freezeWave(
         AND (SELECT count(*) FROM comm_contact_tags t WHERE t.contact_id=c.id)=json_array_length(j.value->'tags')
         AND NOT EXISTS (SELECT 1 FROM json_each(j.value->'tags') tag WHERE NOT EXISTS
           (SELECT 1 FROM comm_contact_tags t WHERE t.contact_id=c.id AND t.tag=tag.value))
-        AND ((j.value->>'openToken') IS NOT NULL) = (?10=1 AND EXISTS
-          (SELECT 1 FROM comm_consents n WHERE n.contact_id=c.id AND n.purpose='tracking' AND n.withdrawn_at IS NULL))))
+        AND ((j.value->>'openToken') IS NOT NULL) = (?10=1 AND c.open_tracking_opt_out_at IS NULL)))
     ${
       wave.kind === "principale"
         ? `AND NOT EXISTS (SELECT 1 FROM comm_sends s JOIN comm_waves other

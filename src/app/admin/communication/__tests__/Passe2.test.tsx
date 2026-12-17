@@ -22,7 +22,7 @@ const contactList = {
       lastName: "Martin",
       tags: [],
       newsletter: "granted",
-      tracking: "none",
+      tracking: "active",
       suppressed: null,
       source: null,
       lastInteractionAt: null,

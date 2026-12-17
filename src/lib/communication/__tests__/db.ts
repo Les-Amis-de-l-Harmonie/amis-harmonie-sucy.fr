@@ -78,7 +78,8 @@ export function database(seedOperator = false, beforeRealTrials = false) {
   const get = (sql: string, ...values: SQLInputValue[]) => sqlite.prepare(sql).get(...values);
   const all = (sql: string, ...values: SQLInputValue[]) => sqlite.prepare(sql).all(...values);
   const count = (table: string) => Number(get(`SELECT count(*) AS n FROM ${table}`)?.n);
-  const contact = (email: string, tags: string[] = [], tracking = false) => {
+  /** `tracking = false` enregistre une opposition à la mesure d'ouverture (décision du 17/12/2026). */
+  const contact = (email: string, tags: string[] = [], tracking = true) => {
     const id = Number(
       exec(
         `INSERT INTO comm_contacts (email_normalized,email_display,pref_token,created_at,updated_at)
@@ -90,15 +91,13 @@ export function database(seedOperator = false, beforeRealTrials = false) {
         AT
       ).lastInsertRowid
     );
-    for (const purpose of tracking ? ["newsletter", "tracking"] : ["newsletter"]) {
-      exec(
-        "INSERT INTO comm_consents (contact_id,purpose,granted_at,created_at) VALUES (?,?,?,?)",
-        id,
-        purpose,
-        AT,
-        AT
-      );
-    }
+    if (!tracking) exec("UPDATE comm_contacts SET open_tracking_opt_out_at=? WHERE id=?", AT, id);
+    exec(
+      "INSERT INTO comm_consents (contact_id,purpose,granted_at,created_at) VALUES (?,'newsletter',?,?)",
+      id,
+      AT,
+      AT
+    );
     for (const tag of tags) exec("INSERT INTO comm_contact_tags VALUES (?,?)", id, tag);
     return id;
   };

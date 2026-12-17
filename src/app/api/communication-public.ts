@@ -151,8 +151,8 @@ export async function handleCampaignUnsubscribe(
   }
 }
 
-function options(name: string, label: string, active: boolean): string {
-  return `<fieldset><legend>${label}</legend><label><input type="radio" name="${name}" value="yes"${active ? " checked" : ""}> Oui</label> <label><input type="radio" name="${name}" value="no"${active ? "" : " checked"}> Non</label></fieldset>`;
+function options(name: string, label: string, active: boolean, hint = ""): string {
+  return `<fieldset><legend>${label}</legend>${hint && `<p>${hint}</p>`}<label><input type="radio" name="${name}" value="yes"${active ? " checked" : ""}> Oui</label> <label><input type="radio" name="${name}" value="no"${active ? "" : " checked"}> Non</label></fieldset>`;
 }
 
 export async function handleCampaignPreferences(
@@ -196,7 +196,7 @@ export async function handleCampaignPreferences(
     return page(
       request,
       title,
-      `<form method="post">${options("newsletter", "Recevoir la lettre d’information", choices.newsletter)}${options("tracking", "Autoriser la mesure des ouvertures", choices.tracking)}<p><button type="submit">Enregistrer mes préférences</button></p></form>`
+      `<form method="post">${options("newsletter", "Recevoir la lettre d’information", choices.newsletter)}${options("tracking", "Mesurer l’ouverture de mes e-mails", choices.tracking, "Une image invisible nous indique si nos e-mails sont ouverts. Choisissez « Non » pour refuser cette mesure.")}<p><button type="submit">Enregistrer mes préférences</button></p></form>`
     );
   } catch {
     logger.error("Lecture ou enregistrement des préférences impossible.");

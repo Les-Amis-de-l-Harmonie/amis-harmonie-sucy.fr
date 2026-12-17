@@ -500,6 +500,8 @@ export interface CommContactRow {
   source_ref: string | null;
   pref_token: string;
   notes: string | null;
+  /** Opposition à la mesure d'ouverture (NULL = mesure active). */
+  open_tracking_opt_out_at: string | null;
   created_at: string;
   updated_at: string;
   last_interaction_at: string | null;

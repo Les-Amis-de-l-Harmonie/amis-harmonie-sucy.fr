@@ -159,7 +159,7 @@ describe("liens publics de communication", () => {
     });
   });
 
-  it("respecte le consentement d’ouverture en temps réel et efface les ouvertures individuelles au retrait", async () => {
+  it("respecte l’opposition à la mesure d’ouverture en temps réel et efface les ouvertures individuelles", async () => {
     f.exec("UPDATE comm_sends SET status='accepted'");
     const token = String(f.get("SELECT open_token FROM comm_sends")?.open_token);
     const preferences = String(f.get("SELECT pref_token FROM comm_contacts")?.pref_token);

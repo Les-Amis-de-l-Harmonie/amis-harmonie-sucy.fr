@@ -137,7 +137,8 @@ export interface ContactSummary {
   lastName: string | null;
   tags: string[];
   newsletter: "granted" | "withdrawn" | "none";
-  tracking: "granted" | "withdrawn" | "none";
+  /** Mesure d'ouverture : active sauf opposition de la personne (décision du 17/12/2026). */
+  tracking: "active" | "refused";
   suppressed: SuppressionReason | null;
   source: string | null;
   lastInteractionAt: string | null;

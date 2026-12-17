@@ -164,8 +164,8 @@ export async function claimNextSend(
     RETURNING *, (SELECT json_object('subject',v.subject,'senderName',v.sender_name,'senderEmail',v.sender_email,
       'replyTo',v.reply_to,'html',v.html,'text',v.text) FROM comm_wave_versions v WHERE v.id=comm_sends.wave_version_id) AS payload,
     (SELECT pref_token FROM comm_contacts c WHERE c.id=comm_sends.contact_id) AS pref_token,
-    EXISTS (SELECT 1 FROM comm_consents n JOIN comm_settings cfg ON cfg.id=1
-      WHERE n.contact_id=comm_sends.contact_id AND n.purpose='tracking' AND n.withdrawn_at IS NULL
+    EXISTS (SELECT 1 FROM comm_contacts c JOIN comm_settings cfg ON cfg.id=1
+      WHERE c.id=comm_sends.contact_id AND c.open_tracking_opt_out_at IS NULL
       AND cfg.open_tracking_enabled=1) AS pixel_allowed`
     )
     .bind(...tickArgs(now, connectedAt), newToken())

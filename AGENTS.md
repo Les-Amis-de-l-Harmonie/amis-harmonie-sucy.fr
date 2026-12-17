@@ -444,8 +444,8 @@ for schema-altering SQL.**
 5. Update `src/db/types.ts`, and `src/db/schema.sql` if you touched structure
 
 Migrations are **append-only** — never edit one that has already been applied. Guard
-with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 25 migrations, latest
-`0025_revoke_stale_communication_operators.sql`.
+with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 26 migrations, latest
+`0026_open_tracking_opt_out.sql`.
 
 > **`migrations/` is authoritative. `src/db/schema.sql` is a stale reference — do not
 > use it to confirm that a table or column exists.** See §6.

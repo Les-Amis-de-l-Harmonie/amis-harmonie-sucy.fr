@@ -68,7 +68,8 @@
       <mj-column padding="22px 28px">
         <mj-text align="center" padding="0" color="#ede9fe" font-size="13px" line-height="20px">
           Vous recevez ce message parce que vous avez accepté de recevoir les invitations des Amis de l’Harmonie.<br />
-          <a href="{{unsubscribe_url}}" style="color: #f0abfc; text-decoration: underline;">Se désinscrire</a> · <a href="{{preferences_url}}" style="color: #f0abfc; text-decoration: underline;">Gérer mes préférences</a>
+          <a href="{{unsubscribe_url}}" style="color: #f0abfc; text-decoration: underline;">Se désinscrire</a> · <a href="{{preferences_url}}" style="color: #f0abfc; text-decoration: underline;">Gérer mes préférences</a><br />
+          <span style="font-size: 12px; line-height: 18px;">Nos e-mails contiennent une image invisible qui nous indique s’ils ont été ouverts. Vous pouvez refuser cette mesure dans « Gérer mes préférences ».</span>
         </mj-text>
       </mj-column>
     </mj-section>

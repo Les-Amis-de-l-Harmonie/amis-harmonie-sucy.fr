@@ -56,13 +56,44 @@ export function withdrawConsentStatements(
       .bind(contactId, prefToken, at, purpose, withdrawalProof),
   ];
   if (purpose === "tracking")
-    statements.push(
+    statements.push(...openTrackingStatements(db, contactId, false, at, prefToken));
+  return statements;
+}
+
+/**
+ * Mesure d'ouverture (décision du 17/12/2026) : active sans consentement, la personne peut s'y opposer.
+ * L'opposition efface aussi les ouvertures individuelles déjà enregistrées ; les compteurs
+ * quotidiens anonymes (comm_opens_daily) sont conservés.
+ */
+export function openTrackingStatements(
+  db: D1Database,
+  contactId: number,
+  active: boolean,
+  at: string,
+  prefToken: string | null = null
+): D1PreparedStatement[] {
+  const validContact = "id=?1 AND (?2 IS NULL OR pref_token=?2)";
+  if (active)
+    return [
       db
         .prepare(
-          `DELETE FROM comm_opens WHERE send_id IN
-    (SELECT id FROM comm_sends WHERE contact_id IN (${validContact}))`
+          `UPDATE comm_contacts SET open_tracking_opt_out_at=NULL,updated_at=?3 WHERE ${validContact}
+          AND open_tracking_opt_out_at IS NOT NULL`
         )
-        .bind(contactId, prefToken)
-    );
-  return statements;
+        .bind(contactId, prefToken, at),
+    ];
+  return [
+    db
+      .prepare(
+        `UPDATE comm_contacts SET open_tracking_opt_out_at=?3,updated_at=?3 WHERE ${validContact}
+        AND open_tracking_opt_out_at IS NULL`
+      )
+      .bind(contactId, prefToken, at),
+    db
+      .prepare(
+        `DELETE FROM comm_opens WHERE send_id IN
+    (SELECT id FROM comm_sends WHERE contact_id IN (SELECT id FROM comm_contacts WHERE ${validContact}))`
+      )
+      .bind(contactId, prefToken),
+  ];
 }

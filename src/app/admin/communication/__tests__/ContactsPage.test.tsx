@@ -18,7 +18,7 @@ const list: ContactList = {
       lastName: "Martin",
       tags: ["the_dansant", "adherent_2026_2027"],
       newsletter: "granted",
-      tracking: "none",
+      tracking: "active",
       suppressed: null,
       source: "reservation",
       lastInteractionAt: "2026-11-02T10:00:00Z",
@@ -30,7 +30,7 @@ const list: ContactList = {
       lastName: null,
       tags: [],
       newsletter: "withdrawn",
-      tracking: "none",
+      tracking: "active",
       suppressed: "unsubscribe",
       source: null,
       lastInteractionAt: null,
@@ -113,7 +113,7 @@ describe("ContactsPage", () => {
     const calls = mockApi({
       "GET /contacts": list,
       "GET /contacts/1": detail,
-      "POST /contacts/1/consent": { ...detail, tracking: "granted" },
+      "POST /contacts/1/consent": { ...detail, tracking: "active" },
     });
     render(<ContactsPage />);
 

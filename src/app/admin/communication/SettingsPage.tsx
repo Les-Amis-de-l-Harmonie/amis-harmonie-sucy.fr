@@ -628,8 +628,8 @@ export function SettingsPage() {
                 Insérer un pixel d&apos;ouverture dans les messages
               </span>
               <span className="mt-1 block text-muted-foreground">
-                Désactivé par défaut. Le pixel n&apos;est ajouté qu&apos;aux contacts qui ont donné
-                un consentement spécifique à la mesure d&apos;ouverture ; le résultat indique des «
+                Le pixel est ajouté à tous les contacts, sauf à ceux qui ont refusé la mesure depuis
+                leur page de préférences (décision du 17/12/2026). Le résultat indique des «
                 chargements détectés », pas des lectures.
               </span>
             </span>
@@ -637,8 +637,9 @@ export function SettingsPage() {
           {draft.openTrackingEnabled && (
             <p className="flex items-start gap-1.5 rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              Attention : un consentement spécifique est requis. Sans consentement « mesure
-              d&apos;ouverture » actif, aucun pixel n&apos;est inséré pour la personne.
+              Pixel inséré sans consentement préalable : écart assumé avec la recommandation de la
+              CNIL du 12/03/2026. Chaque e-mail le signale en pied de page et la politique de
+              confidentialité le décrit.
             </p>
           )}
         </CardContent>

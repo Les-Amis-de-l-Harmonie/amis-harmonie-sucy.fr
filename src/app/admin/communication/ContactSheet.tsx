@@ -80,7 +80,7 @@ function ConsentForm({
             disabled={busy}
           >
             <option value="newsletter">Newsletter</option>
-            <option value="tracking">Mesure d&apos;ouverture</option>
+            <option value="tracking">Mesure d&apos;ouverture (Retirer = opposition)</option>
           </NativeSelect>
         </Field>
         <Field label="Action" htmlFor={actionId}>
@@ -164,8 +164,9 @@ function ContactBody({
         <Badge variant={contact.newsletter === "granted" ? "success" : "muted"}>
           Newsletter : {CONSENT_STATE_LABELS[contact.newsletter].toLowerCase()}
         </Badge>
-        <Badge variant={contact.tracking === "granted" ? "success" : "muted"}>
-          Mesure d&apos;ouverture : {CONSENT_STATE_LABELS[contact.tracking].toLowerCase()}
+        <Badge variant={contact.tracking === "active" ? "success" : "muted"}>
+          Mesure d&apos;ouverture :{" "}
+          {contact.tracking === "active" ? "active" : "refusée par la personne"}
         </Badge>
         {contact.suppressed && (
           <Badge variant="destructive">Opposition : {SUPPRESSION_LABELS[contact.suppressed]}</Badge>

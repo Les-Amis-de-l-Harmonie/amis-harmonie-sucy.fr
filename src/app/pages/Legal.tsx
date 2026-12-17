@@ -106,13 +106,25 @@ export function Legal() {
                   Les nom, prénom, adresse e-mail et nombre de places saisis dans le formulaire de
                   réservation sont traités par l'association pour gérer votre réservation :
                   confirmation, rappel et message de remerciement après le concert. Seuls les
-                  membres du Bureau y ont accès ; elles ne sont transmises à personne.
-                  Ces données sont supprimées au plus
-                  tard le 31 décembre 2026, sauf si vous avez demandé à recevoir nos prochaines
-                  dates : dans ce cas, nous conservons votre nom, votre prénom et votre adresse
-                  e-mail jusqu'à votre désinscription, possible à tout moment. Les e-mails sont
-                  envoyés par nos prestataires d'envoi (Resend, Mailchimp). Vous pouvez accéder à
-                  vos données, les faire corriger ou supprimer en écrivant à
+                  membres du Bureau y ont accès ; elles ne sont transmises à personne. Ces données
+                  sont supprimées au plus tard le 31 décembre 2026, sauf si vous avez demandé à
+                  recevoir nos prochaines dates : dans ce cas, nous conservons votre nom, votre
+                  prénom et votre adresse e-mail jusqu'à votre désinscription, possible à tout
+                  moment. Les e-mails sont envoyés par nos prestataires d'envoi (Resend, Mailchimp).
+                  Vous pouvez accéder à vos données, les faire corriger ou supprimer en écrivant à
+                  contact@amis-harmonie-sucy.fr.
+                </p>
+                <p className="text-gray-600 dark:text-gray-400 mt-4">
+                  <span className="font-semibold text-gray-900 dark:text-gray-100">
+                    E-mails de l'association.
+                  </span>{" "}
+                  Nos lettres d'information et invitations partent de notre messagerie Google
+                  Workspace (communication@amis-harmonie-sucy.fr). Elles contiennent une image
+                  invisible qui nous indique si chaque message a été ouvert : nous enregistrons la
+                  date et le nombre d'ouvertures de chaque message, conservés 13 mois. Les clics sur
+                  les liens sont comptés globalement, sans savoir qui a cliqué. Vous pouvez refuser
+                  cette mesure ou vous désinscrire à tout moment avec les liens « Gérer mes
+                  préférences » et « Se désinscrire » en bas de chaque e-mail, ou en écrivant à
                   contact@amis-harmonie-sucy.fr.
                 </p>
               </section>

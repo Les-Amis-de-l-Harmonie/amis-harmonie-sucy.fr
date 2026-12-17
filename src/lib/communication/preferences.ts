@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { grantConsentStatement, withdrawConsentStatements } from "./consent";
+import { grantConsentStatement, openTrackingStatements } from "./consent";
 import { parisTime } from "./time";
 import { isPublicToken } from "./tokens";
 import { unsubscribeStatements } from "./unsubscribe";
@@ -21,7 +21,7 @@ export async function readPreferences(
     .prepare(
       `SELECT c.id,
     EXISTS (SELECT 1 FROM comm_consents WHERE contact_id=c.id AND purpose='newsletter' AND withdrawn_at IS NULL) AS newsletter,
-    EXISTS (SELECT 1 FROM comm_consents WHERE contact_id=c.id AND purpose='tracking' AND withdrawn_at IS NULL) AS tracking
+    (c.open_tracking_opt_out_at IS NULL) AS tracking
     FROM comm_contacts c WHERE c.pref_token=?`
     )
     .bind(token)
@@ -38,7 +38,7 @@ export async function savePreferences(
   const contact = await readPreferences(db, token);
   if (!contact) return;
   const at = now.toISOString();
-  const grant = (purpose: "newsletter" | "tracking") =>
+  const grant = (purpose: "newsletter") =>
     grantConsentStatement(db, {
       contactId: contact.id,
       prefToken: token,
@@ -60,9 +60,7 @@ export async function savePreferences(
           grant("newsletter"),
         ]
       : unsubscribeStatements(db, { kind: "preferences", token }, at)),
-    ...(choices.tracking
-      ? [grant("tracking")]
-      : withdrawConsentStatements(db, contact.id, "tracking", at, token)),
+    ...openTrackingStatements(db, contact.id, choices.tracking, at, token),
     db
       .prepare(
         "UPDATE comm_contacts SET last_interaction_at=?,updated_at=? WHERE id=? AND pref_token=?"
@@ -76,7 +74,7 @@ export async function recordOpen(db: D1Database, token: string, now = new Date()
   const eligible = `FROM comm_sends s JOIN comm_wave_versions v ON v.id=s.wave_version_id
     WHERE s.open_token=?1 AND s.status IN ('accepted','claimed','uncertain') AND v.open_pixel=1
       AND EXISTS (SELECT 1 FROM comm_settings WHERE id=1 AND open_tracking_enabled=1)
-      AND EXISTS (SELECT 1 FROM comm_consents WHERE contact_id=s.contact_id AND purpose='tracking' AND withdrawn_at IS NULL)`;
+      AND EXISTS (SELECT 1 FROM comm_contacts WHERE id=s.contact_id AND open_tracking_opt_out_at IS NULL)`;
   await db.batch([
     db
       .prepare(
