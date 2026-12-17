@@ -234,13 +234,30 @@ describe("Gmail : retour de Google et connexion à refaire", () => {
 
   it("affiche le bandeau vert au retour d'une connexion réussie, puis nettoie l'adresse", async () => {
     window.history.replaceState(null, "", "/admin/communication/reglages?gmail=connecte");
-    mockApi({ "GET /settings": settings(), ...auditRoute });
+    mockApi({ "GET /settings": settings({ gmail: connectedGmail }), ...auditRoute });
     render(<SettingsPage />);
 
     const banner = await screen.findByTestId("gmail-return-banner");
     expect(banner).toHaveAttribute("role", "status");
     expect(banner).toHaveTextContent("Gmail est connecté");
     expect(window.location.search).toBe("");
+  });
+
+  it("n'affiche pas « connecté » si le serveur dit le contraire (adresse forgée)", async () => {
+    window.history.replaceState(null, "", "/admin/communication/reglages?gmail=connecte");
+    mockApi({ "GET /settings": settings(), ...auditRoute });
+    render(<SettingsPage />);
+
+    await screen.findByText("Réglages");
+    expect(screen.queryByTestId("gmail-return-banner")).not.toBeInTheDocument();
+  });
+
+  it("ne lit pas un code de raison hérité de l'objet (constructor, __proto__)", () => {
+    for (const code of ["constructor", "__proto__", "toString"]) {
+      const result = parseGmailReturn(`?gmail=erreur&raison=${code}`);
+      expect(result).toMatchObject({ kind: "erreur" });
+      expect(result && "message" in result ? result.message : "").toMatch(/a échoué/);
+    }
   });
 
   it("affiche le message en français d'un mauvais compte", async () => {

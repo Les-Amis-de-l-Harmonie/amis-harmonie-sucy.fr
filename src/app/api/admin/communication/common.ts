@@ -66,6 +66,8 @@ export interface CommRequest {
   at: string;
   sessionId?: string;
   gmail?: GmailConfig | null;
+  /** `COMM_TOKEN_KEY` seule : suffit à l'empreinte d'audit, sans les secrets Google. */
+  tokenKey?: Uint8Array<ArrayBuffer> | null;
 }
 
 export type CommImportRequest = Pick<CommRequest, "db" | "request" | "query" | "now" | "at"> & {
@@ -154,6 +156,28 @@ function parseJsonText(raw: string): unknown {
     return JSON.parse(raw);
   } catch {
     throw new ApiError(400, "Le corps JSON est invalide.");
+  }
+}
+
+/**
+ * Vrai si la requête ne porte aucun octet. Sert à accepter une action sans corps envoyée par un
+ * onglet chargé avant l'ajout du `Content-Type` (le contrôle d'origine reste exigé avant).
+ */
+export async function hasEmptyBody(request: Request): Promise<boolean> {
+  const length = request.headers.get("Content-Length");
+  if (length !== null) return length.trim() === "0";
+  if (!request.body) return true;
+  const reader = request.clone().body?.getReader();
+  if (!reader) return true;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) return true;
+      if (part.value.byteLength > 0) return false;
+    }
+  } finally {
+    // Pas d'attente : sur une copie, `cancel()` ne se résout qu'à l'annulation des deux branches.
+    void reader.cancel().catch(() => undefined);
   }
 }
 

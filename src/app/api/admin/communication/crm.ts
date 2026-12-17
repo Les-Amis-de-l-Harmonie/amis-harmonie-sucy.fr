@@ -1,6 +1,11 @@
 import { z } from "zod";
 import type { CommStructureRow } from "@/db/types";
-import type { StructureDetail, StructureSummary } from "@/lib/communication/api-types";
+import type {
+  StructureDetail,
+  StructureSearchInput,
+  StructureSummary,
+} from "@/lib/communication/api-types";
+import { relayDestination } from "@/lib/communication/links";
 import {
   ApiError,
   body,
@@ -16,7 +21,6 @@ import {
   queryOption,
   required,
   safeId,
-  searchText,
   shortText,
   STRUCTURE_KINDS,
   timestamp,
@@ -50,7 +54,15 @@ export const structureInput = z.strictObject({
     .regex(/^[a-z0-9-]{3,40}$/)
     .nullable()
     .optional(),
-  relayTargetUrl: httpsUrl.nullable().optional(),
+  relayTargetUrl: z
+    .string()
+    .max(2048)
+    .refine((value) => relayDestination(value) !== null, {
+      message: "La cible d’un relais doit être une page du site ou de la billetterie.",
+    })
+    .transform((value) => relayDestination(value) as string)
+    .nullable()
+    .optional(),
   participants: participants.optional(),
   notes: note(4000).nullable().optional(),
 });
@@ -155,8 +167,28 @@ function summarize(s: StructureRead): StructureSummary {
   };
 }
 
-export async function listStructures(ctx: CommRequest): Promise<StructureSummary[]> {
+const structureSearch = z.strictObject({
+  q: z
+    .string()
+    .max(200)
+    .transform((q) => q.trim())
+    .optional(),
+  kind: z.enum(STRUCTURE_KINDS).optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  status: z.enum(PIPELINE_STATES).optional(),
+});
+
+export async function searchStructures(ctx: CommRequest): Promise<StructureSummary[]> {
+  return listStructures(ctx, await body(ctx, structureSearch));
+}
+
+export async function listStructures(
+  ctx: CommRequest,
+  input?: StructureSearchInput
+): Promise<StructureSummary[]> {
   const { query } = ctx;
+  if (query.has("q"))
+    throw new ApiError(400, "La recherche doit être envoyée dans le corps de la requête POST.");
   const { pageSize, offset } = pagination(query);
   const rows = await ctx.db
     .prepare(
@@ -165,10 +197,10 @@ export async function listStructures(ctx: CommRequest): Promise<StructureSummary
     ORDER BY CASE WHEN s.priority IS NULL THEN 1 ELSE 0 END,s.priority,s.name COLLATE NOCASE,s.id LIMIT ?5 OFFSET ?6`
     )
     .bind(
-      queryOption(query, "kind", STRUCTURE_KINDS),
-      queryOption(query, "priority", PRIORITIES),
-      queryOption(query, "status", PIPELINE_STATES),
-      searchText(query),
+      input ? (input.kind ?? null) : queryOption(query, "kind", STRUCTURE_KINDS),
+      input ? (input.priority ?? null) : queryOption(query, "priority", PRIORITIES),
+      input ? (input.status ?? null) : queryOption(query, "status", PIPELINE_STATES),
+      input?.q ?? "",
       pageSize,
       offset
     )

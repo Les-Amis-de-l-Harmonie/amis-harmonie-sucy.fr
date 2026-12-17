@@ -215,13 +215,19 @@ describe("Oppositions", () => {
     );
     const dialog = await screen.findByRole("alertdialog");
     expect(writes(calls)).toHaveLength(0);
-    await user.click(within(dialog).getByRole("button", { name: "Oui, retirer l'opposition" }));
+    const confirm = within(dialog).getByRole("button", { name: "Oui, retirer l'opposition" });
+    expect(confirm).toBeDisabled();
+    await user.type(
+      within(dialog).getByLabelText("Preuve de la demande (obligatoire)"),
+      "Demande par courrier du 12/12"
+    );
+    await user.click(confirm);
 
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({
       path: "/suppressions/remove",
       method: "POST",
-      body: { email: "paul@example.com" },
+      body: { email: "paul@example.com", proof: "Demande par courrier du 12/12" },
     });
   });
 

@@ -130,14 +130,14 @@ async function adminAuthMiddleware({ request }: { request: Request }) {
     const url = new URL(request.url);
     return Response.redirect(new URL("/admin/login", url.origin).toString());
   }
-  return { email: user.email, role: user.role };
+  return { id: user.id, email: user.email, role: user.role };
 }
 
 function communicationPage(section: CommSection) {
   return async ({ request, params }: { request: Request; params: { id?: string } }) => {
     const auth = await adminAuthMiddleware({ request });
     if (auth instanceof Response) return auth;
-    const isOperator = (await communicationOperator(env.DB, auth.email)) !== null;
+    const isOperator = (await communicationOperator(env.DB, auth.id)) !== null;
     const id = params.id === undefined ? undefined : Number(params.id);
     if (
       id !== undefined &&

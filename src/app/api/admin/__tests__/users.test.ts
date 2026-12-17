@@ -344,7 +344,7 @@ describe("handleUsersApi", () => {
     ).toBe(false);
     expect(
       mockDb.calls.find((call) => call.sql.includes("UPDATE users SET role = ?"))?.binds
-    ).toEqual(["MUSICIAN", 1, "8"]);
+    ).toEqual(["MUSICIAN", 1, 8]);
     expect(
       mockDb.calls.find((call) => call.sql.includes("UPDATE musician_profiles"))?.binds[0]
     ).toBe("Lila");

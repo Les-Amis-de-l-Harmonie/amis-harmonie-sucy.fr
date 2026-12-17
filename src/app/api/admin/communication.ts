@@ -4,7 +4,7 @@ import { verifySession } from "@/app/api/auth";
 import { logger } from "@/lib/logger";
 import { communicationOperator } from "@/lib/communication/access";
 import { CommUserError } from "@/lib/communication/errors";
-import { readGmailConfig } from "@/lib/communication/gmail-secrets";
+import { readGmailConfig, readTokenKey } from "@/lib/communication/gmail-secrets";
 import { listTemplates } from "@/lib/communication/templates";
 import {
   addSuppression,
@@ -30,13 +30,14 @@ import {
   saveCampaign,
   saveVariant,
 } from "./communication/campaigns";
-import { ApiError, idString, json } from "./communication/common";
+import { ApiError, hasEmptyBody, idString, json } from "./communication/common";
 import type { CommRequest } from "./communication/common";
 import {
   addStructureAction,
   getStructure,
   listStructures,
   saveStructure,
+  searchStructures,
 } from "./communication/crm";
 import {
   auditLog,
@@ -85,7 +86,8 @@ const routes: [RegExp, Methods][] = [
     },
   ],
   [/^segments\/preview$/, { POST: handleSegmentPreview }],
-  [/^structures$/, { GET: listStructures, POST: (c) => saveStructure(c) }],
+  [/^structures$/, { GET: (c) => listStructures(c), POST: (c) => saveStructure(c) }],
+  [/^structures\/search$/, { POST: searchStructures }],
   [
     /^structures\/(\d+)$/,
     {
@@ -154,16 +156,28 @@ export async function handleCommunicationApi(request: Request): Promise<Response
     if (!url.pathname.startsWith(base))
       return json({ error: "Route de communication inconnue." }, 404);
     const path = url.pathname.slice(base.length);
-    const userId = await communicationOperator(env.DB, user.email);
+    const userId = await communicationOperator(env.DB, user.id);
     if (path === "me") {
       if (request.method !== "GET") return json({ error: "Méthode non autorisée." }, 405);
       return json({ isOperator: userId !== null, email: user.email });
     }
     if (userId === null)
       return json({ error: "Le module Communication est réservé aux opérateurs autorisés." }, 403);
-    const origin = request.headers.get("Origin");
-    if (request.method !== "GET" && origin && origin !== url.origin)
-      return json({ error: "Origine de la requête non autorisée." }, 403);
+    if (request.method !== "GET") {
+      // Mutations : même origine prouvée (Origin, à défaut Sec-Fetch-Site) et JSON explicite,
+      // ce qui impose un contrôle préalable (preflight) à tout site tiers.
+      const origin = request.headers.get("Origin");
+      const sameOrigin =
+        origin !== null
+          ? origin === url.origin
+          : request.headers.get("Sec-Fetch-Site") === "same-origin";
+      if (!sameOrigin) return json({ error: "Origine de la requête non autorisée." }, 403);
+      const type = (request.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
+      // Une action sans aucun corps ET sans Content-Type reste acceptée (anciens onglets) : l'origine
+      // vient d'être prouvée, et un corps vide ne transporte rien. Un autre type est toujours refusé.
+      if (type !== "application/json" && !(type === "" && (await hasEmptyBody(request))))
+        return json({ error: "Le type de contenu doit être application/json." }, 415);
+    }
     const now = new Date();
     const ctx: CommRequest = {
       db: env.DB,
@@ -174,6 +188,7 @@ export async function handleCommunicationApi(request: Request): Promise<Response
       at: now.toISOString(),
       sessionId: user.sessionId,
       gmail: readGmailConfig(env),
+      tokenKey: readTokenKey(env),
     };
     for (const [pattern, methods] of routes) {
       const matches = pattern.exec(path);

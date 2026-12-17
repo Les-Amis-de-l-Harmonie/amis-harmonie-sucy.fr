@@ -459,7 +459,11 @@ export function SettingsPage() {
         title="Réglages"
         description="Le mode global décide si quelque chose peut partir. Il est vérifié côté serveur."
       />
-      <GmailReturnBanner result={gmailReturn} onClose={closeGmailReturn} />
+      <GmailReturnBanner
+        result={gmailReturn}
+        onClose={closeGmailReturn}
+        connected={data.gmail.connected && !data.gmail.authFailedAt}
+      />
       <GmailAuthFailedBanner gmail={data.gmail} />
 
       <Card>

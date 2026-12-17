@@ -47,6 +47,16 @@ import {
   Mail,
   Trash2,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/app/components/ui/alert-dialog";
 import { AvatarUploader } from "@/app/components/shared/AvatarUploader";
 import { InstrumentEditor } from "@/app/components/shared/InstrumentEditor";
 import { EmptyState } from "@/app/components/ui/empty-state";
@@ -153,6 +163,24 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
     const target = Number.isInteger(requested) ? users.find((u) => u.id === requested) : undefined;
     if (target) openViewDialog(target);
   }, [users]);
+
+  const [confirmSelfEmail, setConfirmSelfEmail] = useState(false);
+  const normalizeEmail = (value: string | null | undefined) => (value ?? "").trim().toLowerCase();
+
+  /** Vrai si l'on s'apprête à changer sa propre adresse (comparaison après normalisation). */
+  const changesOwnEmail = () => {
+    if (!editing?.id) return false;
+    const stored = users.find((user) => user.id === editing.id)?.email;
+    return (
+      normalizeEmail(stored) === normalizeEmail(currentUserEmail) &&
+      normalizeEmail(editing.email) !== normalizeEmail(stored)
+    );
+  };
+
+  const requestSave = () => {
+    if (changesOwnEmail()) setConfirmSelfEmail(true);
+    else void handleSave();
+  };
 
   const handleSave = async () => {
     if (!editing) return;
@@ -1488,7 +1516,7 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
               Annuler
             </Button>
             <Button
-              onClick={handleSave}
+              onClick={requestSave}
               disabled={
                 saving ||
                 (editingKind !== "managed" && !editing?.email) ||
@@ -1867,6 +1895,28 @@ export function UsersAdminClient({ currentUserRole, currentUserEmail }: UsersAdm
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={confirmSelfEmail} onOpenChange={setConfirmSelfEmail}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Changer votre propre adresse ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Vous serez déconnecté ; si vous êtes opérateur Communication, ce droit sera retiré.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmSelfEmail(false);
+                void handleSave();
+              }}
+            >
+              Changer mon adresse
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <DeleteUserDialog
         user={deleting}

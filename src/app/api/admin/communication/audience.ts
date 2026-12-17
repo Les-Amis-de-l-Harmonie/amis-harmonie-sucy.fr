@@ -10,6 +10,8 @@ import type {
   SuppressionSearchInput,
 } from "@/lib/communication/api-types";
 import { grantConsentStatement, withdrawConsentStatements } from "@/lib/communication/consent";
+import { auditStatement } from "@/lib/communication/audit";
+import { addressFingerprint } from "@/lib/communication/gmail-secrets";
 import { previewSegment } from "@/lib/communication/segments";
 import type { CommConsentRow, CommSegmentRow } from "@/db/types";
 import {
@@ -277,14 +279,47 @@ export async function addSuppression(ctx: CommRequest) {
 }
 
 export async function removeSuppression(ctx: CommRequest) {
-  const { email: normalized } = await body(ctx, z.strictObject({ email }));
-  await update(
+  const input = await body(
     ctx,
-    [ctx.db.prepare("DELETE FROM comm_suppressions WHERE email_normalized=?").bind(normalized)],
-    "delete",
-    "suppression",
-    null
+    z.strictObject({
+      email,
+      proof: note(500).refine(Boolean),
+      confirmComplaint: z.boolean().optional(),
+    })
   );
+  if (!ctx.tokenKey)
+    throw new ApiError(503, "La clé de chiffrement du module est absente : levée impossible.");
+  const current = await ctx.db
+    .prepare("SELECT reason FROM comm_suppressions WHERE email_normalized=?")
+    .bind(input.email)
+    .first<{ reason: string }>();
+  if (!current) throw new ApiError(404, "Opposition introuvable.");
+  if (current.reason === "complaint" && input.confirmComplaint !== true)
+    throw new ApiError(
+      409,
+      "Cette opposition vient d’une plainte : confirmez explicitement la levée, preuve à l’appui."
+    );
+  const fingerprint = await addressFingerprint(ctx.tokenKey, input.email);
+  // La preuve est conservée dans l'audit, sans aucune adresse éventuellement saisie dedans.
+  const proof = input.proof.replace(/[^\s<>"']+@[^\s<>"']+/g, "[adresse]");
+  const [result] = await ctx.db.batch([
+    ctx.db
+      .prepare("DELETE FROM comm_suppressions WHERE email_normalized=? AND reason=?")
+      .bind(input.email, current.reason),
+    auditStatement(
+      ctx.db,
+      {
+        userId: ctx.userId,
+        action: "delete",
+        entity: "suppression",
+        detail: { previousReason: current.reason, addressHmac: fingerprint, proof },
+        at: ctx.at,
+      },
+      true
+    ),
+  ]);
+  if (result.meta.changes !== 1)
+    throw new ApiError(409, "L’opposition a changé entre-temps : relisez la liste.");
   return { ok: true };
 }
 

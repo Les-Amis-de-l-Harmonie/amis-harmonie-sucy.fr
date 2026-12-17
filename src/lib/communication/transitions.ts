@@ -144,7 +144,9 @@ export async function resolveSend(
   const [result] = await db.batch([
     db
       .prepare(
-        `UPDATE comm_sends SET status=?3,updated_at=?4,claim_token=NULL,
+        `UPDATE comm_sends SET status=CASE WHEN ?3='pending' AND EXISTS (SELECT 1 FROM comm_waves
+        WHERE id=?2 AND status IN ('expired','done','cancelled')) THEN 'expired' ELSE ?3 END,
+      updated_at=?4,claim_token=NULL,
       claimed_at=CASE WHEN ?3='pending' THEN NULL ELSE claimed_at END,error_code=NULL
       WHERE id=?1 AND wave_id=?2 AND (status='uncertain' OR
         (status='claimed' AND (claimed_at IS NULL OR claimed_at<?5)))

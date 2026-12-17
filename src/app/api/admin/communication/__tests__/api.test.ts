@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { Buffer } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import { handleCommunicationApi } from "@/app/api/admin/communication";
@@ -31,7 +32,11 @@ async function call(method: string, path: string, input?: unknown, session = "op
   const response = await handleCommunicationApi(
     new Request(`${url}${path}`, {
       method,
-      headers: { Cookie: `admin_session=${session}`, "Content-Type": "application/json" },
+      headers: {
+        Cookie: `admin_session=${session}`,
+        "Content-Type": "application/json",
+        Origin: "https://example.test",
+      },
       body: input === undefined ? undefined : JSON.stringify(input),
     })
   );
@@ -202,10 +207,154 @@ describe("API admin Communication", () => {
       items: [{ email: "accord@example.test", reason: "manual", source: "Test", note: null }],
     });
     expect((await call("DELETE", "/suppressions/accord%40example.test")).status).toBe(404);
-    expect(await call("POST", "/suppressions/remove", { email: " ACCORD@EXAMPLE.TEST " })).toEqual({
+  });
+
+  it("lève une opposition seulement avec preuve, confirme une plainte et n'audite jamais l'adresse", async () => {
+    const secrets = {
+      GOOGLE_OAUTH_CLIENT_ID: "client-fictif",
+      GOOGLE_OAUTH_CLIENT_SECRET: "secret-fictif",
+      COMM_TOKEN_KEY: Buffer.alloc(32, 5).toString("base64url"),
+    };
+    f.exec(
+      "INSERT INTO comm_suppressions VALUES ('plainte@example.test','complaint',?,'test',NULL)",
+      AT
+    );
+    f.exec(
+      "INSERT INTO comm_suppressions VALUES ('manuel@example.test','manual',?,'test',NULL)",
+      AT
+    );
+    Object.assign(env, secrets);
+    try {
+      const remove = (input: unknown) => call("POST", "/suppressions/remove", input);
+      expect((await remove({ email: "manuel@example.test" })).status).toBe(400);
+      expect((await remove({ email: "manuel@example.test", proof: "   " })).status).toBe(400);
+      expect((await remove({ email: "plainte@example.test", proof: "Courrier reçu" })).status).toBe(
+        409
+      );
+      expect(f.count("comm_suppressions")).toBe(2);
+      expect(
+        await remove({
+          email: " MANUEL@EXAMPLE.TEST ",
+          proof: "Mail de manuel@example.test du 12/12",
+        })
+      ).toEqual({ status: 200, data: { ok: true } });
+      expect(
+        (
+          await remove({
+            email: "plainte@example.test",
+            proof: "Courrier reçu",
+            confirmComplaint: true,
+          })
+        ).status
+      ).toBe(200);
+      expect(f.count("comm_suppressions")).toBe(0);
+      expect((await remove({ email: "inconnu@example.test", proof: "Test" })).status).toBe(404);
+      const audits = f.all("SELECT detail_json FROM comm_audit WHERE action='delete'");
+      expect(audits).toHaveLength(2);
+      const text = JSON.stringify(audits);
+      expect(text).not.toContain("@example.test");
+      expect(JSON.parse(String(audits[0].detail_json))).toMatchObject({
+        previousReason: "manual",
+        addressHmac: expect.stringMatching(/^[0-9a-f]{64}$/),
+        proof: "Mail de [adresse] du 12/12",
+      });
+    } finally {
+      for (const key of Object.keys(secrets))
+        delete (env as unknown as Record<string, unknown>)[key];
+    }
+  });
+
+  it("lève une opposition avec la seule clé COMM_TOKEN_KEY, sans les identifiants Google", async () => {
+    f.exec(
+      "INSERT INTO comm_suppressions VALUES ('manuel@example.test','manual',?,'test',NULL)",
+      AT
+    );
+    Object.assign(env, { COMM_TOKEN_KEY: Buffer.alloc(32, 9).toString("base64url") });
+    try {
+      expect(
+        (
+          await call("POST", "/suppressions/remove", {
+            email: "manuel@example.test",
+            proof: "Demande",
+          })
+        ).status
+      ).toBe(200);
+      expect(String(f.get("SELECT detail_json AS d FROM comm_audit")?.d)).toMatch(
+        /"addressHmac":"[0-9a-f]{64}"/
+      );
+    } finally {
+      delete (env as unknown as Record<string, unknown>).COMM_TOKEN_KEY;
+    }
+  });
+
+  it("accepte une action sans corps ni Content-Type (ancien onglet) si l'origine est prouvée", async () => {
+    const send = (headers: Record<string, string>, body?: string) =>
+      handleCommunicationApi(
+        new Request(`${url}/stop`, {
+          method: "POST",
+          headers: { Cookie: "admin_session=operateur-test", ...headers },
+          body,
+        })
+      );
+    expect((await send({ Origin: "https://example.test" })).status).toBe(200);
+    expect((await send({ Origin: "https://example.test", "Content-Length": "0" })).status).toBe(
+      200
+    );
+    expect((await send({ "Sec-Fetch-Site": "same-origin" })).status).toBe(200);
+    expect((await send({})).status).toBe(403);
+    expect((await send({ Origin: "https://evil.example" })).status).toBe(403);
+    expect((await send({ Origin: "https://example.test" }, "{}")).status).toBe(415);
+    expect(
+      (await send({ Origin: "https://example.test", "Content-Type": "text/plain" })).status
+    ).toBe(415);
+    expect(
+      (await send({ Origin: "https://example.test", "Content-Type": "text/plain" }, "x")).status
+    ).toBe(415);
+  });
+
+  it("refuse la levée d'une opposition si la clé du module est absente", async () => {
+    f.exec(
+      "INSERT INTO comm_suppressions VALUES ('manuel@example.test','manual',?,'test',NULL)",
+      AT
+    );
+    expect(
+      (await call("POST", "/suppressions/remove", { email: "manuel@example.test", proof: "Test" }))
+        .status
+    ).toBe(503);
+    expect(f.count("comm_suppressions")).toBe(1);
+  });
+
+  it("refuse une mutation sans origine prouvée ni JSON, accepte Sec-Fetch-Site, et refuse q dans un GET de structures", async () => {
+    const send = (headers: Record<string, string>, method = "POST") =>
+      handleCommunicationApi(
+        new Request(`${url}/stop`, {
+          method,
+          headers: { Cookie: "admin_session=operateur-test", ...headers },
+        })
+      );
+    const json = { "Content-Type": "application/json" };
+    expect((await send({ ...json })).status).toBe(403);
+    expect((await send({ ...json, Origin: "https://evil.example" })).status).toBe(403);
+    // Sans corps, l'absence de Content-Type est tolérée (voir le test dédié plus bas).
+    expect((await send({ Origin: "https://example.test" })).status).toBe(200);
+    expect((await send({ ...json, "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    expect((await send({ ...json, "Sec-Fetch-Site": "same-origin" })).status).toBe(200);
+    expect((await send({ ...json, Origin: "https://example.test; charset=utf-8" })).status).toBe(
+      403
+    );
+    expect((await call("GET", "/structures?q=club")).status).toBe(400);
+    f.exec(
+      `INSERT INTO comm_structures (name,kind,city,created_at,updated_at) VALUES ('Gym Sucy','club','Sucy',?,?),('Autre','club',NULL,?,?)`,
+      AT,
+      AT,
+      AT,
+      AT
+    );
+    expect(await call("POST", "/structures/search", { q: "sucy", kind: "club" })).toMatchObject({
       status: 200,
-      data: { ok: true },
+      data: [{ name: "Gym Sucy" }],
     });
+    expect((await call("POST", "/structures/search", { q: "x", extra: 1 })).status).toBe(400);
   });
 
   it("importe en simulation puis en réel, rapproche le CRM et ignore les accords anciens", async () => {
@@ -364,6 +513,22 @@ describe("API admin Communication", () => {
     expect(
       (await call("PATCH", `/structures/${id}`, { relayTargetUrl: "http://example.test" })).status
     ).toBe(400);
+    // Seuls le site et la billetterie sont des cibles de relais acceptables.
+    for (const target of [
+      "https://example.test/sortie",
+      "https://evil.example/amis-harmonie-sucy.fr",
+    ])
+      expect((await call("PATCH", `/structures/${id}`, { relayTargetUrl: target })).status).toBe(
+        400
+      );
+    expect(
+      await call("PATCH", `/structures/${id}`, {
+        relayTargetUrl: "https://www.helloasso.com/associations/les-amis",
+      })
+    ).toMatchObject({
+      status: 200,
+      data: { relayTargetUrl: "https://www.helloasso.com/associations/les-amis" },
+    });
     expect(
       (
         await call("PATCH", `/structures/${id}`, {

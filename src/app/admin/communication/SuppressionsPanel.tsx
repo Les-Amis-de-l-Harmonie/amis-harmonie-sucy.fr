@@ -37,6 +37,8 @@ export function SuppressionsPanel() {
   const searchId = useId();
   const emailId = useId();
   const noteId = useId();
+  const proofId = useId();
+  const complaintId = useId();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [page, setPage] = useState(1);
@@ -54,6 +56,8 @@ export function SuppressionsPanel() {
   const [toRemove, setToRemove] = useState<SuppressionList["items"][number] | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [proof, setProof] = useState("");
+  const [confirmComplaint, setConfirmComplaint] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -88,16 +92,18 @@ export function SuppressionsPanel() {
   };
 
   const remove = async () => {
-    if (!toRemove) return;
+    if (!toRemove || !proof.trim()) return;
     setRemoving(true);
     setRemoveError(null);
-    const result = await commApi.removeSuppression(toRemove.email);
+    const result = await commApi.removeSuppression(toRemove.email, proof.trim(), confirmComplaint);
     setRemoving(false);
     if (!result.ok) {
       setRemoveError(result.error);
       return;
     }
     setToRemove(null);
+    setProof("");
+    setConfirmComplaint(false);
     setMessage("Opposition retirée. L'opération est tracée dans le journal d'audit.");
     reload();
   };
@@ -190,6 +196,8 @@ export function SuppressionsPanel() {
                     aria-label={`Retirer l'opposition de ${item.email}`}
                     onClick={() => {
                       setRemoveError(null);
+                      setProof("");
+                      setConfirmComplaint(false);
                       setToRemove(item);
                     }}
                   >
@@ -221,11 +229,38 @@ export function SuppressionsPanel() {
               newsletter » actif. Retirez-la seulement si la personne en a fait la demande.
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <Field label="Preuve de la demande (obligatoire)" htmlFor={proofId}>
+            <Input
+              id={proofId}
+              value={proof}
+              maxLength={500}
+              onChange={(event) => setProof(event.target.value)}
+              disabled={removing}
+            />
+          </Field>
+          {toRemove?.reason === "complaint" && (
+            <label htmlFor={complaintId} className="flex items-start gap-2 text-sm">
+              <input
+                id={complaintId}
+                type="checkbox"
+                checked={confirmComplaint}
+                onChange={(event) => setConfirmComplaint(event.target.checked)}
+                disabled={removing}
+                className="mt-1"
+              />
+              <span>
+                Cette opposition vient d&apos;une plainte : je confirme que la personne a clairement
+                demandé à être de nouveau contactée.
+              </span>
+            </label>
+          )}
           {removeError && <ErrorBox message={removeError} />}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={removing}>Annuler</AlertDialogCancel>
             <AlertDialogAction
-              disabled={removing}
+              disabled={
+                removing || !proof.trim() || (toRemove?.reason === "complaint" && !confirmComplaint)
+              }
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={(event) => {
                 event.preventDefault();

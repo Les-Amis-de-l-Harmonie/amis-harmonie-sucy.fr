@@ -29,7 +29,7 @@ export function parseGmailReturn(search: string): GmailReturn {
     return {
       kind: "erreur",
       message:
-        GMAIL_ERROR_MESSAGES[code] ??
+        (Object.hasOwn(GMAIL_ERROR_MESSAGES, code) ? GMAIL_ERROR_MESSAGES[code] : undefined) ??
         "La connexion Gmail a échoué. Réessayez ; si cela continue, prévenez l'équipe technique.",
     };
   }
@@ -57,11 +57,15 @@ export function useGmailReturn(): [GmailReturn, () => void] {
 export function GmailReturnBanner({
   result,
   onClose,
+  connected,
 }: {
   result: GmailReturn;
   onClose: () => void;
+  /** État réel relu auprès du serveur : l'adresse seule ne prouve rien (`?gmail=connecte` forgeable). */
+  connected: boolean;
 }) {
   if (!result) return null;
+  if (result.kind === "connecte" && !connected) return null;
   const ok = result.kind === "connecte";
   return (
     <div

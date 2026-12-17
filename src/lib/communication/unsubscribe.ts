@@ -1,5 +1,5 @@
 import type { D1Database, D1PreparedStatement } from "@cloudflare/workers-types";
-import { isPublicToken } from "./tokens";
+import { isPublicToken, newToken } from "./tokens";
 
 type UnsubscribeProof = { kind: "send" | "preferences"; token: string };
 
@@ -45,10 +45,29 @@ export function unsubscribeStatements(
       WHERE email_normalized IN (${address}) AND newsletter_opt_in=1`
       )
       .bind(proof.token, at),
+    // Le lien de préférences déjà diffusé (courriels transférés, archivés) cesse de fonctionner.
+    // Pas pour « newsletter non » depuis la page de préférences : la personne s'y trouve.
+    ...(proof.kind === "send"
+      ? [
+          db
+            .prepare(
+              `UPDATE comm_contacts SET pref_token=?2
+      WHERE email_normalized IN (${address})`
+            )
+            .bind(proof.token, newToken()),
+        ]
+      : []),
   ];
 }
 
 export async function unsubscribe(db: D1Database, token: string, now = new Date()): Promise<void> {
-  if (isPublicToken(token))
-    await db.batch(unsubscribeStatements(db, { kind: "send", token }, now.toISOString()));
+  if (!isPublicToken(token)) return;
+  const known = await db
+    .prepare(
+      "SELECT 1 AS known FROM comm_sends WHERE unsub_token=? AND email_normalized IS NOT NULL"
+    )
+    .bind(token)
+    .first();
+  if (!known) return;
+  await db.batch(unsubscribeStatements(db, { kind: "send", token }, now.toISOString()));
 }

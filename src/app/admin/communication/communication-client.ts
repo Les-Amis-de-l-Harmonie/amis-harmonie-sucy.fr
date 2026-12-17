@@ -82,10 +82,9 @@ async function request<T>(
   const url = `${COMM_BASE}${path}${buildQuery(query)}`;
   try {
     const init: Parameters<typeof fetch>[1] = { method };
-    if (body !== undefined) {
-      init.headers = { "Content-Type": "application/json" };
-      init.body = JSON.stringify(body);
-    }
+    // Toute mutation déclare du JSON, même sans corps : le serveur l'exige (protection CSRF).
+    if (method !== "GET") init.headers = { "Content-Type": "application/json" };
+    if (body !== undefined) init.body = JSON.stringify(body);
     const response = await fetch(url, init);
     let payload: unknown = null;
     try {
@@ -153,8 +152,13 @@ export const commApi = {
     source: string;
     note?: string;
   }) => request<{ ok: boolean }>("POST", "/suppressions", body),
-  removeSuppression: (email: string) =>
-    request<{ ok: boolean }>("POST", "/suppressions/remove", { email }),
+  /** La levée exige une preuve ; une plainte exige en plus `confirmComplaint`. */
+  removeSuppression: (email: string, proof: string, confirmComplaint?: boolean) =>
+    request<{ ok: boolean }>("POST", "/suppressions/remove", {
+      email,
+      proof,
+      ...(confirmComplaint ? { confirmComplaint: true } : {}),
+    }),
   syncReservations: (dryRun: boolean) =>
     request<ImportReport>("POST", "/sync-reservations", undefined, { dryRun }),
 
@@ -165,8 +169,17 @@ export const commApi = {
   },
   segments: () => request<Segment[]>("GET", "/segments"),
 
-  structures: (query: { kind?: string; priority?: string; status?: string; q?: string }) =>
-    request<StructureSummary[]>("GET", "/structures", undefined, query),
+  /** Avec un texte de recherche : `POST /structures/search` (jamais de texte saisi dans l'URL). */
+  structures: (query: { kind?: string; priority?: string; status?: string; q?: string }) => {
+    const { q, ...filters } = query;
+    return q && q.trim()
+      ? request<StructureSummary[]>(
+          "POST",
+          "/structures/search",
+          withoutEmpty({ ...filters, q: q.trim() })
+        )
+      : request<StructureSummary[]>("GET", "/structures", undefined, filters);
+  },
   createStructure: (body: Partial<StructureDetail> & { name: string; kind: StructureKind }) =>
     request<StructureDetail>("POST", "/structures", body),
   structure: (id: number) => request<StructureDetail>("GET", `/structures/${id}`),

@@ -240,6 +240,17 @@ export interface SegmentPreview {
   sample: { email: string; firstName: string | null }[]; // 10 max
 }
 
+/**
+ * POST /api/admin/communication/structures/search : même principe que les contacts (la recherche
+ * texte ne passe jamais par l'URL). `GET /structures` reste pour les filtres sans `q`.
+ */
+export interface StructureSearchInput {
+  q?: string;
+  kind?: StructureKind;
+  priority?: StructurePriority;
+  status?: PipelineStatus;
+}
+
 /** Structures (CRM) */
 export interface StructureSummary {
   id: number;

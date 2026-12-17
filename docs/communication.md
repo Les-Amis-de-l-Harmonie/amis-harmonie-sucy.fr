@@ -21,7 +21,7 @@ des pages `/admin/communication/*`.
   - `test` : seuls les envois d'essai explicites partent, et uniquement vers le destinataire
     d'essai des réglages. Les vagues ne tournent pas.
   - `on` : les vagues **approuvées** tournent. Les essais vont toujours au destinataire d'essai.
-- **Accès** : table `comm_operators` (droit nominatif). Au départ, seul le compte de Maxime.
+- **Accès** : table `comm_operators` (droit nominatif, résolu par l'identifiant du compte de la session, jamais par son adresse). Au départ, seul le compte de Maxime.
   Le lien de navigation est affiché aux `SUPER_ADMIN`, mais chaque page et chaque API vérifie
   l'appartenance à `comm_operators` (sinon 403 / page « Accès réservé »).
 - **Aucune approbation automatique.** Une vague n'est approuvée que par un clic d'opérateur,
@@ -39,31 +39,31 @@ des pages `/admin/communication/*`.
 
 Toutes les dates en UTC ISO 8601. Adresses normalisées : `trim().toLowerCase()`.
 
-| Table | Rôle |
-|---|---|
-| `comm_operators(user_id PK → users.id, granted_at, granted_by)` | Droit d'accès. Amorcée par migration pour `maxime@amis-harmonie-sucy.fr`. |
-| `comm_settings(id=1, mode, test_recipient, sender_name_default, reply_to, sender_email, daily_cap, batch_size, window_start, window_end, open_tracking_enabled, updated_at, updated_by)` | Réglages. Défauts : `off`, `leducmaxime@gmail.com`, nom par défaut, `maxime@…`, `communication@…`, 100, 10, `09:00`, `19:00`, 0. |
-| `comm_gmail_credentials(id=1, account_email, refresh_token_enc, scope, connected_at, connected_by)` | Jeton de rafraîchissement chiffré AES-GCM (secret `COMM_TOKEN_KEY`). |
-| `comm_contacts(id, email_normalized UNIQUE, email_display, first_name, last_name, source, source_ref, pref_token UNIQUE, notes, created_at, updated_at, last_interaction_at)` | Personnes (particuliers). |
-| `comm_contact_tags(contact_id, tag, PK(contact_id, tag))` | Étiquettes servant aux segments (`adherent_2026_2027`, `ancien_adherent`, `rencontre_2026_presence`, `the_dansant`, `club`, `partenaire`, `grand_public`…). |
-| `comm_consents(id, contact_id, purpose, granted_at, source, proof, text_version, withdrawn_at, created_at)` | `purpose ∈ {newsletter, tracking}`. Ligne la plus récente par (contact, purpose) = état. |
-| `comm_suppressions(email_normalized PK, reason, created_at, source, note)` | Opposition **indépendante des fiches**. `reason ∈ {unsubscribe, hard_bounce, complaint, manual, imported}`. Un import ne la lève jamais. Seul un opérateur peut la retirer, avec trace d'audit. |
-| `comm_segments(id, name, definition_json, created_at, updated_at)` | Filtres sauvegardés : `{ tagsAll?: string[], tagsAny?: string[], tagsNone?: string[] }`. |
-| `comm_structures(id, name, short_name, kind, city, distance_km, priority, styles, website, phone, email, owner_user_id, pipeline_status, next_action, next_action_at, relay_slug UNIQUE, relay_target_url, history_json, notes, created_at, updated_at)` | CRM. `kind ∈ {club, partenaire, association, seniors, organisateur}`, `priority ∈ {A,B,C}`, `pipeline_status ∈ {a_qualifier, contact_verifie, a_contacter, contacte, relais_accepte, diffusion_confirmee, participation, sans_suite}`. |
-| `comm_structure_actions(id, structure_id, kind, summary, done_at, user_id, created_at)` | `kind ∈ {note, email, appel, visite, reponse}`. |
-| `comm_campaigns(id, name, event_id NULL → events.id, goal_text, status, created_by, created_at, updated_at)` | `status ∈ {active, archived}`. |
-| `comm_campaign_exclusions(campaign_id, email_normalized, reason, created_at, PK(campaign_id, email_normalized))` | Exclusions propres à une campagne (ex. a déjà réservé). Peut être complétée à tout moment ; ne fait que retirer. |
-| `comm_variants(id, campaign_id, name, template_key, subject, preheader, fields_json, sender_name, segment_json, priority, created_at, updated_at)` | Une version de message par public. `priority` : plus petit = prioritaire pour le dédoublonnage. |
-| `comm_waves(id, campaign_id, name, kind, parent_wave_id, scheduled_at, deadline_at, status, frozen_at, frozen_hash, tested_hash, tested_at, approved_hash, approved_at, approved_by, block_reason, created_at, updated_at)` | `kind ∈ {principale, relance}`. Machine d'états §3. |
-| `comm_wave_versions(id, wave_id, variant_id, subject, preheader, sender_name, reply_to, html, text, content_hash, open_pixel INTEGER)` | Contenu **figé** par variante (HTML compilé, liens déjà réécrits, jetons par destinataire en marqueurs). |
-| `comm_links(id, wave_version_id, link_key, token UNIQUE, destination_url, label)` | Redirections : uniquement par jeton opaque. |
-| `comm_sends(id, wave_id, wave_version_id, contact_id, email_normalized, status, claim_token, claimed_at, attempted_at, provider_message_id, error_code, excluded_reason, unsub_token UNIQUE, open_token UNIQUE NULL, created_at, updated_at, UNIQUE(wave_id, email_normalized))` | File d'envoi. Index `(wave_id, status)`. |
-| `comm_link_clicks_daily(link_id, day, raw_count, filtered_count, PK(link_id, day))` | Compteurs agrégés. |
-| `comm_opens(send_id PK, first_at, last_at, count)` | Uniquement si pixel actif et consentement `tracking`. Purge à 13 mois. |
-| `comm_opens_daily(wave_version_id, day, count, PK(wave_version_id, day))` | Agrégat des chargements détectés. |
-| `comm_relay_visits_daily(structure_id, day, count, PK(structure_id, day))` | Visites via `/r/:slug`. |
-| `comm_test_sends(id, wave_id, wave_version_id, content_hash, recipient, status, provider_message_id, error_code, created_at)` | Essais. |
-| `comm_audit(id, user_id, action, entity, entity_id, detail_json, created_at)` | Journal d'administration (pas de contenu de mail, pas de liste d'adresses). |
+| Table                                                                                                                                                                                                                                                                            | Rôle                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comm_operators(user_id PK → users.id, granted_at, granted_by)`                                                                                                                                                                                                                  | Droit d'accès. Amorcée par migration pour `maxime@amis-harmonie-sucy.fr`.                                                                                                                                                              |
+| `comm_settings(id=1, mode, test_recipient, sender_name_default, reply_to, sender_email, daily_cap, batch_size, window_start, window_end, open_tracking_enabled, updated_at, updated_by)`                                                                                         | Réglages. Défauts : `off`, `leducmaxime@gmail.com`, nom par défaut, `maxime@…`, `communication@…`, 100, 10, `09:00`, `19:00`, 0.                                                                                                       |
+| `comm_gmail_credentials(id=1, account_email, refresh_token_enc, scope, connected_at, connected_by)`                                                                                                                                                                              | Jeton de rafraîchissement chiffré AES-GCM (secret `COMM_TOKEN_KEY`).                                                                                                                                                                   |
+| `comm_contacts(id, email_normalized UNIQUE, email_display, first_name, last_name, source, source_ref, pref_token UNIQUE, notes, created_at, updated_at, last_interaction_at)`                                                                                                    | Personnes (particuliers).                                                                                                                                                                                                              |
+| `comm_contact_tags(contact_id, tag, PK(contact_id, tag))`                                                                                                                                                                                                                        | Étiquettes servant aux segments (`adherent_2026_2027`, `ancien_adherent`, `rencontre_2026_presence`, `the_dansant`, `club`, `partenaire`, `grand_public`…).                                                                            |
+| `comm_consents(id, contact_id, purpose, granted_at, source, proof, text_version, withdrawn_at, created_at)`                                                                                                                                                                      | `purpose ∈ {newsletter, tracking}`. Ligne la plus récente par (contact, purpose) = état.                                                                                                                                               |
+| `comm_suppressions(email_normalized PK, reason, created_at, source, note)`                                                                                                                                                                                                       | Opposition **indépendante des fiches**. `reason ∈ {unsubscribe, hard_bounce, complaint, manual, imported}`. Un import ne la lève jamais. Seul un opérateur peut la retirer, avec trace d'audit.                                        |
+| `comm_segments(id, name, definition_json, created_at, updated_at)`                                                                                                                                                                                                               | Filtres sauvegardés : `{ tagsAll?: string[], tagsAny?: string[], tagsNone?: string[] }`.                                                                                                                                               |
+| `comm_structures(id, name, short_name, kind, city, distance_km, priority, styles, website, phone, email, owner_user_id, pipeline_status, next_action, next_action_at, relay_slug UNIQUE, relay_target_url, history_json, notes, created_at, updated_at)`                         | CRM. `kind ∈ {club, partenaire, association, seniors, organisateur}`, `priority ∈ {A,B,C}`, `pipeline_status ∈ {a_qualifier, contact_verifie, a_contacter, contacte, relais_accepte, diffusion_confirmee, participation, sans_suite}`. |
+| `comm_structure_actions(id, structure_id, kind, summary, done_at, user_id, created_at)`                                                                                                                                                                                          | `kind ∈ {note, email, appel, visite, reponse}`.                                                                                                                                                                                        |
+| `comm_campaigns(id, name, event_id NULL → events.id, goal_text, status, created_by, created_at, updated_at)`                                                                                                                                                                     | `status ∈ {active, archived}`.                                                                                                                                                                                                         |
+| `comm_campaign_exclusions(campaign_id, email_normalized, reason, created_at, PK(campaign_id, email_normalized))`                                                                                                                                                                 | Exclusions propres à une campagne (ex. a déjà réservé). Peut être complétée à tout moment ; ne fait que retirer.                                                                                                                       |
+| `comm_variants(id, campaign_id, name, template_key, subject, preheader, fields_json, sender_name, segment_json, priority, created_at, updated_at)`                                                                                                                               | Une version de message par public. `priority` : plus petit = prioritaire pour le dédoublonnage.                                                                                                                                        |
+| `comm_waves(id, campaign_id, name, kind, parent_wave_id, scheduled_at, deadline_at, status, frozen_at, frozen_hash, tested_hash, tested_at, approved_hash, approved_at, approved_by, block_reason, created_at, updated_at)`                                                      | `kind ∈ {principale, relance}`. Machine d'états §3.                                                                                                                                                                                    |
+| `comm_wave_versions(id, wave_id, variant_id, subject, preheader, sender_name, reply_to, html, text, content_hash, open_pixel INTEGER)`                                                                                                                                           | Contenu **figé** par variante (HTML compilé, liens déjà réécrits, jetons par destinataire en marqueurs).                                                                                                                               |
+| `comm_links(id, wave_version_id, link_key, token UNIQUE, destination_url, label)`                                                                                                                                                                                                | Redirections : uniquement par jeton opaque.                                                                                                                                                                                            |
+| `comm_sends(id, wave_id, wave_version_id, contact_id, email_normalized, status, claim_token, claimed_at, attempted_at, provider_message_id, error_code, excluded_reason, unsub_token UNIQUE, open_token UNIQUE NULL, created_at, updated_at, UNIQUE(wave_id, email_normalized))` | File d'envoi. Index `(wave_id, status)`.                                                                                                                                                                                               |
+| `comm_link_clicks_daily(link_id, day, raw_count, filtered_count, PK(link_id, day))`                                                                                                                                                                                              | Compteurs agrégés.                                                                                                                                                                                                                     |
+| `comm_opens(send_id PK, first_at, last_at, count)`                                                                                                                                                                                                                               | Uniquement si pixel actif et consentement `tracking`. Purge à 13 mois.                                                                                                                                                                 |
+| `comm_opens_daily(wave_version_id, day, count, PK(wave_version_id, day))`                                                                                                                                                                                                        | Agrégat des chargements détectés.                                                                                                                                                                                                      |
+| `comm_relay_visits_daily(structure_id, day, count, PK(structure_id, day))`                                                                                                                                                                                                       | Visites via `/r/:slug`.                                                                                                                                                                                                                |
+| `comm_test_sends(id, wave_id, wave_version_id, content_hash, recipient, status, provider_message_id, error_code, created_at)`                                                                                                                                                    | Essais.                                                                                                                                                                                                                                |
+| `comm_audit(id, user_id, action, entity, entity_id, detail_json, created_at)`                                                                                                                                                                                                    | Journal d'administration (pas de contenu de mail, pas de liste d'adresses).                                                                                                                                                            |
 
 ## 3. Machine d'états d'une vague
 
@@ -109,7 +109,7 @@ Le cron existant `0 9 * * *` reste dédié aux rappels de présence ; `scheduled
 4. Capacité = `min(batch_size, daily_cap − envois acceptés/claimed/uncertain sur 24 h glissantes)`.
 5. Prise en charge atomique : marquer `excluded` les lignes `pending` supprimées/exclues, puis
    `UPDATE comm_sends SET status='claimed', claim_token=?, claimed_at=? WHERE id IN (SELECT …
-   status='pending' … LIMIT ?) AND status='pending' RETURNING …`.
+status='pending' … LIMIT ?) AND status='pending' RETURNING …`.
 6. Pour chaque ligne réservée : remplacer les marqueurs (désinscription, préférences, pixel),
    construire le MIME, appeler le transport, puis :
    - `accepted` ⇒ `accepted` + identifiant ;
@@ -145,7 +145,7 @@ base64url).
   (32 octets aléatoires encodés en base64 ou base64url). Les clés HMAC et AES-GCM sont dérivées
   séparément de la même clé racine ; changer celle-ci exige une reconnexion Gmail.
 - `GET /api/admin/communication/gmail/connect` ⇒ Google (`scope=openid email
-  https://www.googleapis.com/auth/gmail.send`, `access_type=offline`, `prompt=consent`,
+https://www.googleapis.com/auth/gmail.send`, `access_type=offline`, `prompt=consent`,
   `login_hint=sender_email`, `state` signé HMAC lié à la session et à l'utilisateur, cookie
   `HttpOnly; SameSite=Lax` de 10 min). Sans les secrets : `gmail.configured=false` et retour `non_configure`.
 - `GET /api/admin/communication/gmail/callback` (URI enregistré chez Google) : échange du code,
@@ -162,8 +162,8 @@ base64url).
 - Envoi : `POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send` avec `raw`
   base64url. En-têtes : `From`, `To`, `Reply-To`, `Subject` (RFC 2047),
   `MIME-Version`, `multipart/alternative` (texte + HTML), `List-Unsubscribe:
-  <https://amis-harmonie-sucy.fr/m/u/{token}>`, `List-Unsubscribe-Post:
-  List-Unsubscribe=One-Click`.
+<https://amis-harmonie-sucy.fr/m/u/{token}>`, `List-Unsubscribe-Post:
+List-Unsubscribe=One-Click`.
 
 ## 7. Modèles
 
@@ -182,36 +182,36 @@ Premiers modèles : les cinq invitations Sucy Dansant 2027 (texte figé, objet e
 Types dans `src/lib/communication/api-types.ts`. Corps et réponses JSON (sauf redirections OAuth) ; erreur ⇒ `{ error }`.
 Les GET des contacts et oppositions refusent `q` (400), afin que les adresses recherchées ne transitent pas dans les URL.
 
-| Méthode et chemin | Corps | Réponse |
-|---|---|---|
-| `GET /me` | | `CommMe` (seule route accessible aux admins non opérateurs) |
-| `GET /settings` · `PUT /settings` | `Partial<CommSettingsInput>` | `CommSettings` |
-| `POST /stop` | | `StopResult` |
-| `GET /overview?campaignId=` | | `CommOverview` |
-| `GET /contacts?tag=&consent=&page=` · `POST /contacts/search` | `ContactSearchInput` pour le POST | `ContactList` |
-| `GET /contacts/:id` · `PATCH /contacts/:id` | `{ notes?, tags? }` | `ContactDetail` |
-| `POST /contacts/:id/consent` | `{ purpose, action: "grant"\|"withdraw", proof }` | `ContactDetail` |
-| `GET /suppressions?page=` · `POST /suppressions/search` | `SuppressionSearchInput` pour le POST | `SuppressionList` |
-| `POST /suppressions` · `POST /suppressions/remove` | `ImportSuppressionRow` ou `{ email }` pour le retrait | `{ ok }` |
-| `POST /import?dryRun=1` | `{ contacts?: ImportContactRow[], suppressions?: ImportSuppressionRow[], structures?: Partial<StructureDetail>[] }` | `ImportReport` |
-| `POST /sync-reservations?dryRun=1` | | `ImportReport` (consentements et retraits de `free_reservations`) |
-| `GET /segments` · `POST /segments` · `PUT /segments/:id` · `DELETE /segments/:id` | `{ name, definition }` | `Segment[]` / `Segment` |
-| `POST /segments/preview` | `SegmentPreviewInput` (`campaignId` facultatif, retire les exclusions de la campagne) | `SegmentPreview` |
-| `GET /structures?kind=&priority=&status=&q=` · `POST /structures` | | `StructureSummary[]` / `StructureDetail` |
-| `GET /structures/:id` · `PATCH /structures/:id` · `POST /structures/:id/actions` | `{ kind, summary, doneAt }` | `StructureDetail` |
-| `GET /templates` · `POST /templates/preview` | `{ templateKey, preheader, fields, links }` | `TemplateInfo[]` / `TemplatePreview` |
-| `GET /campaigns` · `POST /campaigns` | `{ name, eventId?, goalText? }` | `CampaignSummary[]` / `CampaignDetail` |
-| `GET /campaigns/:id` · `PATCH /campaigns/:id` | | `CampaignDetail` |
-| `POST /campaigns/:id/variants` · `PUT /variants/:id` · `DELETE /variants/:id` | `Omit<Variant,"id">` | `CampaignDetail` |
-| `POST /campaigns/:id/exclusions` | `{ emails: string[], reason }` | `{ added }` |
-| `POST /campaigns/:id/waves` · `PUT /waves/:id` · `DELETE /waves/:id` | `{ name, kind, parentWaveId?, scheduledAt, deadlineAt }` | `WaveDetail` |
-| `GET /waves/:id` · `GET /waves/:id/recipients?page=` · `GET /waves/:id/preview/:versionId` | | `WaveDetail` / `WaveRecipients` / `TemplatePreview` |
-| `POST /waves/:id/{freeze,unfreeze,test,approve,pause,resume,cancel}` | | `WaveActionResult` |
-| `POST /waves/:id/resolve` | `{ sendId, outcome }` | `WaveActionResult` |
-| `GET /calendar?from=&to=` | | `CalendarItem[]` |
-| `GET /stats?campaignId=&waveId=` | | `CommStats` |
-| `GET /audit?page=` | | `{ items: AuditEntry[], total }` |
-| `GET /gmail/connect` · `GET /gmail/callback` · `POST /gmail/disconnect` | | redirection / `CommSettings` |
+| Méthode et chemin                                                                          | Corps                                                                                                               | Réponse                                                           |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `GET /me`                                                                                  |                                                                                                                     | `CommMe` (seule route accessible aux admins non opérateurs)       |
+| `GET /settings` · `PUT /settings`                                                          | `Partial<CommSettingsInput>`                                                                                        | `CommSettings`                                                    |
+| `POST /stop`                                                                               |                                                                                                                     | `StopResult`                                                      |
+| `GET /overview?campaignId=`                                                                |                                                                                                                     | `CommOverview`                                                    |
+| `GET /contacts?tag=&consent=&page=` · `POST /contacts/search`                              | `ContactSearchInput` pour le POST                                                                                   | `ContactList`                                                     |
+| `GET /contacts/:id` · `PATCH /contacts/:id`                                                | `{ notes?, tags? }`                                                                                                 | `ContactDetail`                                                   |
+| `POST /contacts/:id/consent`                                                               | `{ purpose, action: "grant"\|"withdraw", proof }`                                                                   | `ContactDetail`                                                   |
+| `GET /suppressions?page=` · `POST /suppressions/search`                                    | `SuppressionSearchInput` pour le POST                                                                               | `SuppressionList`                                                 |
+| `POST /suppressions` · `POST /suppressions/remove`                                         | `ImportSuppressionRow` ou `{ email, proof, confirmComplaint? }` pour la levée                                       | `{ ok }`                                                          |
+| `POST /import?dryRun=1`                                                                    | `{ contacts?: ImportContactRow[], suppressions?: ImportSuppressionRow[], structures?: Partial<StructureDetail>[] }` | `ImportReport`                                                    |
+| `POST /sync-reservations?dryRun=1`                                                         |                                                                                                                     | `ImportReport` (consentements et retraits de `free_reservations`) |
+| `GET /segments` · `POST /segments` · `PUT /segments/:id` · `DELETE /segments/:id`          | `{ name, definition }`                                                                                              | `Segment[]` / `Segment`                                           |
+| `POST /segments/preview`                                                                   | `SegmentPreviewInput` (`campaignId` facultatif, retire les exclusions de la campagne)                               | `SegmentPreview`                                                  |
+| `GET /structures?kind=&priority=&status=` · `POST /structures/search` · `POST /structures` | `StructureSearchInput` pour la recherche (`GET` refuse `q`)                                                         | `StructureSummary[]` / `StructureDetail`                          |
+| `GET /structures/:id` · `PATCH /structures/:id` · `POST /structures/:id/actions`           | `{ kind, summary, doneAt }`                                                                                         | `StructureDetail`                                                 |
+| `GET /templates` · `POST /templates/preview`                                               | `{ templateKey, preheader, fields, links }`                                                                         | `TemplateInfo[]` / `TemplatePreview`                              |
+| `GET /campaigns` · `POST /campaigns`                                                       | `{ name, eventId?, goalText? }`                                                                                     | `CampaignSummary[]` / `CampaignDetail`                            |
+| `GET /campaigns/:id` · `PATCH /campaigns/:id`                                              |                                                                                                                     | `CampaignDetail`                                                  |
+| `POST /campaigns/:id/variants` · `PUT /variants/:id` · `DELETE /variants/:id`              | `Omit<Variant,"id">`                                                                                                | `CampaignDetail`                                                  |
+| `POST /campaigns/:id/exclusions`                                                           | `{ emails: string[], reason }`                                                                                      | `{ added }`                                                       |
+| `POST /campaigns/:id/waves` · `PUT /waves/:id` · `DELETE /waves/:id`                       | `{ name, kind, parentWaveId?, scheduledAt, deadlineAt }`                                                            | `WaveDetail`                                                      |
+| `GET /waves/:id` · `GET /waves/:id/recipients?page=` · `GET /waves/:id/preview/:versionId` |                                                                                                                     | `WaveDetail` / `WaveRecipients` / `TemplatePreview`               |
+| `POST /waves/:id/{freeze,unfreeze,test,approve,pause,resume,cancel}`                       |                                                                                                                     | `WaveActionResult`                                                |
+| `POST /waves/:id/resolve`                                                                  | `{ sendId, outcome }`                                                                                               | `WaveActionResult`                                                |
+| `GET /calendar?from=&to=`                                                                  |                                                                                                                     | `CalendarItem[]`                                                  |
+| `GET /stats?campaignId=&waveId=`                                                           |                                                                                                                     | `CommStats`                                                       |
+| `GET /audit?page=`                                                                         |                                                                                                                     | `{ items: AuditEntry[], total }`                                  |
+| `GET /gmail/connect` · `GET /gmail/callback` · `POST /gmail/disconnect`                    |                                                                                                                     | redirection / `CommSettings`                                      |
 
 ## 10. Corrections issues de la revue du 17/12/2026 (priment sur §2 à §8)
 
@@ -307,6 +307,66 @@ liaison est celle du D1 local. Avec `--remote`, Wrangler 4.54 utilise une config
 limitée à la liaison `DB` explicitement marquée `remote: true` ; le dépôt n'est pas modifié. Le
 script appelle les mêmes fonctions et imprime le seul rapport d’import, qui indique `target` (`local` ou `remote`). Chaque opération appliquée
 est auditée sous `import_cli`, sans utilisateur ni liste d'adresses.
+
+**Import en production** (éprouvé le 17/12/2026) : `getPlatformProxy` avec liaison distante reste
+bloqué avec un jeton de compte ; `--remote` du script est conservé mais ne sert pas. Voie utilisée,
+mode Communication sur `off`, dossier privé `$T` (droits 700) supprimé à la fin car il contient des
+données personnelles :
+
+1. n'exporter que les tables sources nécessaires, une par commande (`--table` n'accepte qu'une
+   valeur) : `npx wrangler d1 export amis-harmonie-db --remote --no-schema --table free_reservations
+--output "$T/fr.sql"`, idem `free_reservation_checkins` ;
+2. copie jetable : `npx wrangler d1 migrations apply amis-harmonie-db --local --persist-to "$T/state"`,
+   puis `npx wrangler d1 execute amis-harmonie-db --local --persist-to "$T/state" --file "$T/fr.sql"`
+   (et l'autre fichier) ;
+3. copie temporaire du script pointant vers cette base (le script lit en dur `.wrangler/state/v3`) :
+   `sed 's#join(root, ".wrangler/state/v3")#"'"$T"'/state/v3"#' scripts/communication-import.mjs >
+scripts/.import-tmp.mjs`, puis `--sync-reservations` et `--file payload.json`, en simulation puis
+   `--apply` ; supprimer `scripts/.import-tmp.mjs` ;
+4. exporter les lignes produites depuis le fichier SQLite de `$T/state/v3/d1/…` avec la fonction
+   SQLite `quote()` (`INSERT INTO t (colonnes) VALUES (quote(a)||','||…)`) pour `comm_contacts`,
+   `comm_contact_tags`, `comm_consents`, `comm_suppressions`, `comm_structures`, et `comm_audit` **sans
+   la colonne `id`** (la production a déjà des lignes d'audit) ;
+5. vérifier que ces tables sont vides en production, puis `npx wrangler d1 execute amis-harmonie-db
+--remote --file "$T/to-remote.sql" -y` (580 instructions passées en une exécution le 17/12) et
+   comparer les comptes.
+
+Limite : des `INSERT` simples, donc **premier import seulement** (tables vides). Pour la suite, la
+synchronisation des réservations se fait depuis l'admin (bouton « Synchroniser les réservations du
+site »).
+
+**Revue de sécurité de la passe 3** :
+
+- Mutations de l'API admin : `Origin` identique à l'hôte (à défaut `Sec-Fetch-Site: same-origin`) et
+  `Content-Type: application/json` obligatoires (403 / 415) ; l'interface déclare du JSON même sans
+  corps. Une action **sans aucun corps ni `Content-Type`** reste acceptée (onglet chargé avant le
+  déploiement), l'origine devant avoir été prouvée. Les routes OAuth `GET` ne sont pas concernées.
+- Formulaire public de préférences : les pages publiques sont servies avec `Referrer-Policy:
+  no-referrer`, donc le navigateur envoie `Origin: null` sur leur propre formulaire. Règle :
+  si `Sec-Fetch-Site` est présent, seuls `same-origin` et `none` passent ; sinon on ne refuse qu'une
+  `Origin` présente, différente de `null` et de l'origine du site.
+- `workers_dev` et `preview_urls` sont désactivés : l'origine de production est la seule.
+- Le droit d'opérateur ne survit à aucune voie : changer l'adresse d'un compte (comparée après
+  `trim().toLowerCase()`), quitter ADMIN/SUPER_ADMIN ou désactiver le compte, par `/api/admin/users`
+  ou par `handover` / `give-access` de `/api/admin/guardians`, supprime son droit d'opérateur (audit
+  `operator_revoked_email_change|role_change|deactivation`, sans adresse) et ses sessions, dans le
+  même batch que la modification ; le changement d'adresse supprime aussi ses liens de connexion en
+  attente (anciens et nouveaux). La migration 0025 purge les lignes laissées avant ce correctif.
+  L'interface demande une confirmation avant qu'on change sa propre adresse. Les identifiants de requête de cette API sont des
+  entiers décimaux stricts (`10e-1` ⇒ 400).
+- Relais `/r/:slug` : cibles limitées aux chemins du site, à `amis-harmonie-sucy.fr` et à
+  `www.helloasso.com` (saisie et redirection) ; autrement, l'accueil.
+- Recherche de structures par `POST /structures/search` (comme contacts et oppositions).
+- Levée d'une opposition : preuve obligatoire ; une plainte exige `confirmComplaint: true` ; l'audit
+  conserve le motif précédent, la preuve (adresses masquées) et un HMAC de l'adresse (clé dérivée de
+  `COMM_TOKEN_KEY` seule, usage `audit` ; les secrets Google ne sont pas requis), jamais l'adresse.
+  Sans clé, la levée est refusée (503).
+- Une désinscription en un clic régénère le `pref_token` du contact (pas la désinscription faite
+  depuis la page de préférences elle-même). Les anciens liens de préférences cessent de marcher.
+- Compteurs publics bornés : 5 000 clics ou visites par lien et par jour, 50 ouvertures par message.
+- Réponses publiques : `Strict-Transport-Security` identique à `setCommonHeaders`.
+- Une ligne `uncertain` ou `claimed` périmée dans une vague terminée, expirée ou annulée est signalée
+  dans l'aperçu (alerte) et dans `toResolve` ; confirmer son absence la passe à `expired`, pas à `pending`.
 
 **Purge** : `comm_sends` anonymisées 13 mois après la fin de la vague (adresse, contact, jetons ⇒
 `NULL`, ligne conservée) ; exclusions de campagne effacées 13 mois après archivage ; consentements

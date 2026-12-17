@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { verifySession } from "@/app/api/auth";
 import { isAdmin, isReservedEmail, isSuperAdmin, MANAGED_EMAIL_DOMAIN } from "@/db/types";
 import { invalidateCache } from "@/lib/cache";
+import { revokeAccessStatements } from "@/lib/communication/revocation";
 import { logger } from "@/lib/logger";
 
 interface AccountRow {
@@ -379,6 +380,17 @@ async function handover(data: HandoverInput, actorId: number): Promise<Response>
       "DELETE FROM sessions WHERE user_id = ? AND EXISTS (SELECT 1 FROM users WHERE id = ? AND email = ? AND kind = 'managed')"
     ).bind(childId, childId, managedEmail)
   );
+  // Le compte change d'adresse : un éventuel droit d'opérateur Communication (compte rétrogradé
+  // puis transféré) disparaît avec elle. Les sessions viennent d'être fermées ci-dessus.
+  statements.push(
+    ...revokeAccessStatements(env.DB, {
+      userId: childId,
+      actorId,
+      at: new Date().toISOString(),
+      operator: "email_change",
+      sessions: false,
+    })
+  );
   await env.DB.batch(statements);
 
   const transferred = await env.DB.prepare(
@@ -408,7 +420,7 @@ async function handover(data: HandoverInput, actorId: number): Promise<Response>
   return json({ success: true, guardianUserId: finalGuardianId });
 }
 
-async function giveAccess(data: GiveAccessInput): Promise<Response> {
+async function giveAccess(data: GiveAccessInput, actorId: number): Promise<Response> {
   const childId = parseId(data.childUserId);
   const requestedEmail = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
   if (childId === null)
@@ -429,12 +441,25 @@ async function giveAccess(data: GiveAccessInput): Promise<Response> {
     .first<{ id: number }>();
   if (existing) return json({ error: "Cette adresse e-mail est déjà utilisée." }, 409);
 
-  const result = await env.DB.prepare(
-    "UPDATE users SET email = ?, kind = 'member' WHERE id = ? AND kind = 'managed' AND role = 'MUSICIAN' AND is_active = 1"
+  // Même lot que le changement d'adresse : droit d'opérateur et sessions du compte retirés.
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE users SET email = ?, kind = 'member' WHERE id = ? AND kind = 'managed' AND role = 'MUSICIAN' AND is_active = 1"
+    ).bind(requestedEmail, childId),
+    ...revokeAccessStatements(env.DB, {
+      userId: childId,
+      actorId,
+      at: new Date().toISOString(),
+      operator: "email_change",
+      sessions: true,
+    }),
+  ]);
+  const converted = await env.DB.prepare(
+    "SELECT id FROM users WHERE id = ? AND email = ? AND kind = 'member'"
   )
-    .bind(requestedEmail, childId)
-    .run();
-  if (result.meta.changes === 0) {
+    .bind(childId, requestedEmail)
+    .first<{ id: number }>();
+  if (!converted) {
     return json({ error: "Le compte a changé pendant la modification. Veuillez réessayer." }, 409);
   }
   await invalidateCache();
@@ -480,7 +505,7 @@ export async function handleGuardiansApi(request: Request): Promise<Response> {
       if (action === "image-consent") return await setImageConsent(input, actor.id);
       if (action === "create-guardian") return await createGuardian(input, actor.id);
       if (action === "handover") return await handover(input, actor.id);
-      if (action === "give-access") return await giveAccess(input);
+      if (action === "give-access") return await giveAccess(input, actor.id);
       if (action !== null) return json({ error: "Action inconnue." }, 400);
 
       const linkInput = readLinkInput(input);

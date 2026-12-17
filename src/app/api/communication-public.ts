@@ -4,7 +4,9 @@ import {
   COMM_ORIGIN,
   httpsDestination,
   isFilteredClick,
+  MAX_DAILY_COUNT,
   recordClick,
+  relayDestination,
 } from "@/lib/communication/links";
 import { readPreferences, recordOpen, savePreferences } from "@/lib/communication/preferences";
 import { parisTime } from "@/lib/communication/time";
@@ -24,6 +26,9 @@ function headers(extra: Record<string, string> = {}): Headers {
   result.set("X-Robots-Tag", "noindex, nofollow");
   result.set("Referrer-Policy", "no-referrer");
   result.set("X-Content-Type-Options", "nosniff");
+  // Même valeur que setCommonHeaders (ces routes sont déclarées avant ce middleware).
+  if (!import.meta.env.VITE_IS_DEV_SERVER)
+    result.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
   result.set(
     "Content-Security-Policy",
     "default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
@@ -47,6 +52,17 @@ const neutral = (request: Request) =>
   );
 const redirect = (location: string) =>
   new Response(null, { status: 302, headers: headers({ Location: location }) });
+
+/**
+ * Les pages publiques sont servies avec `Referrer-Policy: no-referrer` : le navigateur envoie alors
+ * `Origin: null` sur leur propre formulaire. `Sec-Fetch-Site`, quand il est présent, fait foi.
+ */
+function isOwnForm(request: Request): boolean {
+  const site = request.headers.get("Sec-Fetch-Site");
+  if (site !== null) return site === "same-origin" || site === "none";
+  const origin = request.headers.get("Origin");
+  return origin === null || origin === "null" || origin === new URL(request.url).origin;
+}
 
 function background(cf: Wait, promise: Promise<unknown>, message: string): void {
   cf.waitUntil(
@@ -150,6 +166,9 @@ export async function handleCampaignPreferences(
     if (!choices)
       return page(request, title, "<p>Ce lien ne permet plus de modifier vos préférences.</p>");
     if (request.method === "POST") {
+      // Formulaire de la page elle-même : une origine étrangère est refusée, une absente tolérée.
+      if (!isOwnForm(request))
+        return page(request, title, "<p>Requête refusée : origine non autorisée.</p>", 403);
       const values = await request.formData().catch(() => null);
       const newsletter = values?.get("newsletter");
       const tracking = values?.get("tracking");
@@ -190,12 +209,6 @@ export async function handleCampaignPreferences(
   }
 }
 
-function eventDestination(value: string | null | undefined): string | null {
-  if (value?.startsWith("/") && !value.startsWith("//"))
-    return httpsDestination(`${COMM_ORIGIN}${value}`);
-  return httpsDestination(value);
-}
-
 export async function handleCampaignRelay(
   db: D1Database,
   request: Request,
@@ -216,13 +229,14 @@ export async function handleCampaignRelay(
         db
           .prepare(
             `INSERT INTO comm_relay_visits_daily (structure_id,day,count)
-      VALUES (?,?,1) ON CONFLICT(structure_id,day) DO UPDATE SET count=count+1`
+      VALUES (?,?,1) ON CONFLICT(structure_id,day) DO UPDATE SET count=count+1
+      WHERE count < ${MAX_DAILY_COUNT}`
           )
           .bind(structure.id, parisTime(now).day)
           .run(),
         "Impossible de compter une visite de relais."
       );
-    const target = httpsDestination(structure.relay_target_url);
+    const target = relayDestination(structure.relay_target_url);
     if (target) return redirect(target);
     const event = await db
       .prepare(
@@ -231,7 +245,7 @@ export async function handleCampaignRelay(
       ORDER BY c.updated_at DESC,c.id DESC LIMIT 1`
       )
       .first<{ details_link: string }>();
-    return redirect(eventDestination(event?.details_link) ?? home);
+    return redirect(relayDestination(event?.details_link) ?? home);
   } catch {
     logger.error("Lecture d’un lien de relais impossible.");
     return redirect(home);

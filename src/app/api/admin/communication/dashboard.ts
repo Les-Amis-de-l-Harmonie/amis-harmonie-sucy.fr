@@ -132,7 +132,8 @@ export function stats(ctx: CommRequest): Promise<CommStats> {
 
 export async function overview(ctx: CommRequest): Promise<CommOverview> {
   const campaignId = optionalId(ctx.query, "campaignId");
-  const [cfg, result, next, structures, blockers] = await Promise.all([
+  const stale = new Date(ctx.now.getTime() - 600_000).toISOString();
+  const [cfg, result, next, structures, blockers, unresolved] = await Promise.all([
     settings(ctx),
     communicationStats(ctx.db, { campaignId }, ctx.now),
     nextWaves(ctx, campaignId),
@@ -144,12 +145,30 @@ export async function overview(ctx: CommRequest): Promise<CommOverview> {
       )
       .bind(campaignId ?? null)
       .all<{ id: number; campaignId: number; name: string; status: string }>(),
+    // Lignes à trancher (envoi incertain ou réservation périmée) dans une vague qui n'est plus
+    // active : le moteur ne les reprend plus, il faut les signaler à la main.
+    ctx.db
+      .prepare(
+        `SELECT w.campaign_id AS campaignId,w.name,w.status,count(*) AS lines
+      FROM comm_sends s JOIN comm_waves w ON w.id=s.wave_id
+      WHERE (?1 IS NULL OR w.campaign_id=?1) AND w.status IN ('expired','done','cancelled')
+      AND (s.status='uncertain' OR (s.status='claimed' AND (s.claimed_at IS NULL OR s.claimed_at<?2)))
+      GROUP BY w.id ORDER BY w.updated_at DESC LIMIT 10`
+      )
+      .bind(campaignId ?? null, stale)
+      .all<{ campaignId: number; name: string; status: string; lines: number }>(),
   ]);
   const alerts: CommOverview["alerts"] = blockers.results.map((wave) => ({
     level: wave.status === "blocked" ? "error" : "warning",
     message: `${wave.name} : ${wave.status === "blocked" ? "vague bloquée" : wave.status === "paused" ? "vague en pause" : "vague expirée"}.`,
     href: `${prefix}/campagnes/${wave.campaignId}#validation`,
   }));
+  for (const wave of unresolved.results)
+    alerts.unshift({
+      level: "error",
+      message: `${wave.name} : ${wave.lines} envoi${wave.lines > 1 ? "s" : ""} à vérifier à la main (vague ${wave.status === "expired" ? "expirée" : wave.status === "done" ? "terminée" : "annulée"}).`,
+      href: `${prefix}/campagnes/${wave.campaignId}#validation`,
+    });
   if (cfg.mode === "on" && cfg.effectiveMode !== "on")
     alerts.unshift({
       level: "warning",

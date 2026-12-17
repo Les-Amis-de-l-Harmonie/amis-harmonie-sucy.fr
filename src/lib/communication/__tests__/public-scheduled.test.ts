@@ -113,7 +113,7 @@ describe("liens publics de communication", () => {
   it("filtre les robots et les HEAD des visites de relais sans empêcher la redirection", async () => {
     f.exec(
       `INSERT INTO comm_structures (name,kind,relay_slug,relay_target_url,created_at,updated_at)
-      VALUES ('Relais fictif','club','relais-fictif','https://example.test/sortie',?,?)`,
+      VALUES ('Relais fictif','club','relais-fictif','https://www.helloasso.com/sortie',?,?)`,
       NOW.toISOString(),
       NOW.toISOString()
     );
@@ -125,7 +125,7 @@ describe("liens publics de communication", () => {
     ]) {
       const response = await handleCampaignRelay(f.db, request, "relais-fictif", worker, NOW);
       expect(response.status).toBe(302);
-      expect(response.headers.get("Location")).toBe("https://example.test/sortie");
+      expect(response.headers.get("Location")).toBe("https://www.helloasso.com/sortie");
     }
     await Promise.all(pending);
     expect(f.get("SELECT count FROM comm_relay_visits_daily")?.count).toBe(1);

@@ -5,7 +5,8 @@
   "main": "src/worker.tsx",
   "compatibility_date": "2025-08-21",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
 
   "routes": [{ "pattern": "amis-harmonie-sucy.fr", "custom_domain": true }],
 

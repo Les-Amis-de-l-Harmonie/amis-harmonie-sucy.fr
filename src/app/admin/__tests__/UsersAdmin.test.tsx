@@ -572,4 +572,52 @@ describe("UsersAdminClient", () => {
       expect(within(dialog).getByText("Inviter à l'espace musicien")).toBeTruthy();
     });
   });
+
+  describe("changement de sa propre adresse", { timeout: 20_000 }, () => {
+    const open = async (email: string, currentEmail = "paul@example.com") => {
+      const user = userEvent.setup();
+      const calls = mockApi();
+      render(<UsersAdminClient currentUserRole="SUPER_ADMIN" currentUserEmail={currentEmail} />);
+      await screen.findByText("Paul Durand");
+      await user.click(screen.getByRole("button", { name: "Modifier Paul Durand" }));
+      const dialog = await screen.findByRole("dialog");
+      const field = within(dialog).getByLabelText("Email *");
+      await user.clear(field);
+      await user.type(field, email);
+      await user.click(within(dialog).getByRole("button", { name: "Enregistrer" }));
+      return { user, calls };
+    };
+    const puts = (calls: Call[]) => calls.filter((call) => call.method === "PUT");
+
+    it("demande confirmation, n'envoie rien avant le oui, et annule sans écrire", async () => {
+      const { user, calls } = await open("paul.nouveau@example.com");
+      const confirmation = await screen.findByRole("alertdialog");
+      expect(confirmation).toHaveTextContent(
+        "Vous serez déconnecté ; si vous êtes opérateur Communication, ce droit sera retiré."
+      );
+      expect(puts(calls)).toHaveLength(0);
+      await user.click(within(confirmation).getByRole("button", { name: "Annuler" }));
+      expect(puts(calls)).toHaveLength(0);
+    });
+
+    it("envoie la modification après confirmation", async () => {
+      const { user, calls } = await open("paul.nouveau@example.com");
+      const confirmation = await screen.findByRole("alertdialog");
+      await user.click(within(confirmation).getByRole("button", { name: "Changer mon adresse" }));
+      await waitFor(() => expect(puts(calls)).toHaveLength(1));
+      expect(puts(calls)[0].body).toMatchObject({ email: "paul.nouveau@example.com" });
+    });
+
+    it("n'en demande pas pour une adresse qui ne diffère que par la casse, ni pour le compte d'un autre", async () => {
+      const same = await open("  PAUL@example.com ");
+      await waitFor(() => expect(puts(same.calls)).toHaveLength(1));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("n'en demande pas quand on modifie le compte d'un autre", async () => {
+      const { calls } = await open("paul.nouveau@example.com", "root@example.com");
+      await waitFor(() => expect(puts(calls)).toHaveLength(1));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+  });
 });

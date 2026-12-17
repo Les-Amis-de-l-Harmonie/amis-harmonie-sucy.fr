@@ -172,7 +172,7 @@ src/
     types.ts            # All DB entity interfaces and unions
     seed-local.sql      # Local-only seed data — never run against --remote
   lib/                  # 15 modules (see below)
-migrations/             # 23 files — SOURCE OF TRUTH for the schema
+migrations/             # 25 files — SOURCE OF TRUTH for the schema
 public/                 # Served in production via the ASSETS binding
 types/                  # rw.d.ts, vite.d.ts, css.d.ts
 ```
@@ -444,8 +444,8 @@ for schema-altering SQL.**
 5. Update `src/db/types.ts`, and `src/db/schema.sql` if you touched structure
 
 Migrations are **append-only** — never edit one that has already been applied. Guard
-with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 23 migrations, latest
-`0023_require_real_communication_trials.sql`.
+with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 25 migrations, latest
+`0025_revoke_stale_communication_operators.sql`.
 
 > **`migrations/` is authoritative. `src/db/schema.sql` is a stale reference — do not
 > use it to confirm that a table or column exists.** See §6.
@@ -496,7 +496,12 @@ Communication module (campaigns, contacts, CRM, statistics): design and rules in
 `docs/communication.md`, code in `src/lib/communication/`, `src/app/api/admin/communication*`,
 `src/app/api/communication-public.ts` and `src/app/admin/communication/`. Campaign sends are
 gated by `comm_settings.mode` (`off` by default) and a human approval of each wave; never add a
-path that approves or sends on its own.
+path that approves or sends on its own. Communication access is resolved by session **user id**
+(`comm_operators.user_id`), and changing an account's e-mail in `/api/admin/users` revokes its
+sessions, pending login links and operator right; so do leaving ADMIN/SUPER_ADMIN, deactivating the
+account, and the `handover` / `give-access` actions of `/api/admin/guardians` (helper
+`src/lib/communication/revocation.ts`, same batch as the change). In admin handlers, never bind a raw `?id=`:
+validate `/^\d+$/` and bind the number (SQLite turns `"10e-1"` into 1).
 
 ## 8. Where to look first
 

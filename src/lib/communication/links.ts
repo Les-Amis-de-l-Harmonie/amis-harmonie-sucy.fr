@@ -13,6 +13,18 @@ import type { RenderOutput } from "./templates/types";
 import type { TemplateInfo, TemplatePreview } from "./api-types";
 
 export const COMM_ORIGIN = "https://amis-harmonie-sucy.fr";
+/** Plafond des compteurs publics : un appel anonyme ne peut pas les gonfler indéfiniment. */
+export const MAX_DAILY_COUNT = 5000;
+/** Seules destinations autorisées pour un relais : le site et la billetterie. */
+const RELAY_HOSTS = new Set(["amis-harmonie-sucy.fr", "www.helloasso.com"]);
+
+export function relayDestination(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  if (value.startsWith("/") && !value.startsWith("//") && !value.includes("\\"))
+    return httpsDestination(`${COMM_ORIGIN}${value}`);
+  const href = httpsDestination(value);
+  return href && RELAY_HOSTS.has(new URL(href).hostname) ? href : null;
+}
 export const CLICKABLE_WAVES_SQL = "('running','paused','blocked','done','expired')";
 
 export function httpsDestination(value: unknown): string | null {
@@ -135,7 +147,8 @@ export function recordClick(db: D1Database, linkId: number, request: Request, no
     SELECT l.id, ?, 1, ? FROM comm_links l JOIN comm_wave_versions v ON v.id = l.wave_version_id
       JOIN comm_waves w ON w.id = v.wave_id WHERE l.id = ? AND w.status IN ${CLICKABLE_WAVES_SQL}
     ON CONFLICT(link_id, day) DO UPDATE SET raw_count = raw_count + 1,
-      filtered_count = filtered_count + excluded.filtered_count`
+      filtered_count = filtered_count + excluded.filtered_count
+      WHERE raw_count < ${MAX_DAILY_COUNT}`
     )
     .bind(parisTime(now).day, filtered, linkId)
     .run();

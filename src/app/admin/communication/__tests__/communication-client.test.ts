@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   addDays,
   buildQuery,
+  commApi,
   formatDateTime,
   isoToParisFields,
   parisToIso,
@@ -68,5 +69,64 @@ describe("outils d'affichage", () => {
     expect(grid).toHaveLength(35);
     expect(grid[grid.length - 1]).toBe("2027-04-04");
     expect(monthGrid(2027, 5)[0]).toBe("2027-04-26");
+  });
+});
+
+describe("appels de l'API (passe 3)", () => {
+  const calls = () => {
+    const spy = vi.fn(async () => Response.json([]));
+    vi.stubGlobal("fetch", spy);
+    return spy;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("cherche les structures par POST et ne met jamais q dans l'URL", async () => {
+    const spy = calls();
+    await commApi.structures({ q: " gym ", kind: "club", status: "" });
+    expect(spy).toHaveBeenCalledWith(
+      "/api/admin/communication/structures/search",
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "club", q: "gym" }),
+      })
+    );
+    await commApi.structures({ kind: "club", q: "  " });
+    expect(spy).toHaveBeenLastCalledWith(
+      "/api/admin/communication/structures?kind=club",
+      expect.objectContaining({ method: "GET" })
+    );
+  });
+
+  it("déclare du JSON pour toute mutation, même sans corps, jamais pour un GET", async () => {
+    const spy = calls();
+    await commApi.stop();
+    await commApi.disconnectGmail();
+    await commApi.settings();
+    const inits = spy.mock.calls.map(
+      (call) => (call as unknown as [string, Parameters<typeof fetch>[1] & object])[1]
+    );
+    expect(inits[0]).toMatchObject({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(inits[0].body).toBeUndefined();
+    expect(inits[1].headers).toEqual({ "Content-Type": "application/json" });
+    expect(inits[2].headers).toBeUndefined();
+  });
+
+  it("envoie la preuve (et la confirmation d'une plainte) pour lever une opposition", async () => {
+    const spy = calls();
+    await commApi.removeSuppression("paul@example.com", "Courrier", true);
+    expect(spy.mock.calls[0]).toEqual([
+      "/api/admin/communication/suppressions/remove",
+      expect.objectContaining({
+        body: JSON.stringify({
+          email: "paul@example.com",
+          proof: "Courrier",
+          confirmComplaint: true,
+        }),
+      }),
+    ]);
   });
 });

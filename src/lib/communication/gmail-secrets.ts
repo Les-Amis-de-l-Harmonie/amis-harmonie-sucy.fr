@@ -16,18 +16,28 @@ export function fromBase64url(value: string): Uint8Array<ArrayBuffer> {
   );
 }
 
-export function readGmailConfig(bindings: object): GmailConfig | null {
-  const vars = bindings as Record<string, unknown>;
-  const trimmed = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-  const clientId = trimmed(vars.GOOGLE_OAUTH_CLIENT_ID);
-  const clientSecret = trimmed(vars.GOOGLE_OAUTH_CLIENT_SECRET);
-  const encoded = trimmed(vars.COMM_TOKEN_KEY);
-  if (!clientId || !clientSecret || !/^[A-Za-z0-9_+/-]{43}=?$/.test(encoded)) return null;
+const trimmed = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+/** Clé racine du module (`COMM_TOKEN_KEY` seule, sans les identifiants Google). */
+export function readTokenKey(bindings: object): Uint8Array<ArrayBuffer> | null {
+  const encoded = trimmed((bindings as Record<string, unknown>).COMM_TOKEN_KEY);
+  if (!/^[A-Za-z0-9_+/-]{43}=?$/.test(encoded)) return null;
   const key = fromBase64url(encoded.replace(/=$/, "").replaceAll("+", "-").replaceAll("/", "_"));
-  return key.byteLength === 32 ? { clientId, clientSecret, key } : null;
+  return key.byteLength === 32 ? key : null;
 }
 
-async function keyFor(config: GmailConfig, usage: "state" | "refresh") {
+export function readGmailConfig(bindings: object): GmailConfig | null {
+  const vars = bindings as Record<string, unknown>;
+  const clientId = trimmed(vars.GOOGLE_OAUTH_CLIENT_ID);
+  const clientSecret = trimmed(vars.GOOGLE_OAUTH_CLIENT_SECRET);
+  const key = readTokenKey(bindings);
+  return clientId && clientSecret && key ? { clientId, clientSecret, key } : null;
+}
+
+async function keyFor(
+  config: { key: Uint8Array<ArrayBuffer> },
+  usage: "state" | "refresh" | "audit"
+) {
   const key = await crypto.subtle.importKey("raw", config.key, "HKDF", false, ["deriveKey"]);
   const params = {
     name: "HKDF",
@@ -35,7 +45,7 @@ async function keyFor(config: GmailConfig, usage: "state" | "refresh") {
     salt: bytes.encode("communication-gmail-v1"),
     info: bytes.encode(usage),
   };
-  return usage === "state"
+  return usage === "state" || usage === "audit"
     ? crypto.subtle.deriveKey(params, key, { name: "HMAC", hash: "SHA-256", length: 256 }, false, [
         "sign",
         "verify",
@@ -44,6 +54,19 @@ async function keyFor(config: GmailConfig, usage: "state" | "refresh") {
         "encrypt",
         "decrypt",
       ]);
+}
+
+/** Empreinte HMAC d'une adresse pour l'audit : prouve l'identité sans jamais la stocker. */
+export async function addressFingerprint(
+  key: Uint8Array<ArrayBuffer>,
+  address: string
+): Promise<string> {
+  const mac = await crypto.subtle.sign(
+    "HMAC",
+    await keyFor({ key }, "audit"),
+    bytes.encode(address)
+  );
+  return Array.from(new Uint8Array(mac), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export interface GmailOAuthState {
