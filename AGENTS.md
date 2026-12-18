@@ -119,24 +119,24 @@ Note that `public/**` **is** served in production via the `ASSETS` binding, and
 
 ## 2. Commands
 
-| Command                                                              | Purpose                                       |
-| -------------------------------------------------------------------- | --------------------------------------------- |
-| `npm run dev`                                                        | Dev server (Vite) → <http://localhost:5173>   |
-| `npm run build`                                                      | Production build                              |
-| `npm run types`                                                      | TypeScript type-check (`tsc`)                 |
-| `npm run check`                                                      | Regenerate Cloudflare types, then type-check  |
-| `npm run generate`                                                   | `ensure-env`, then `wrangler types`           |
-| `npm run lint` / `npm run lint:fix`                                  | ESLint — must be clean                        |
-| `npm run format`                                                     | Prettier over `src/**/*.{ts,tsx,css,md}`      |
-| `npx vitest run`                                                     | **Run tests once** — use this in any workflow |
-| `npx vitest run src/lib/__tests__/dates.test.ts`                     | Single test file                              |
-| `npx vitest run -t "formate la date"`                                | Tests matching a name                         |
-| `npm run release`                                                    | Build + deploy to production                  |
-| `npx wrangler d1 migrations create amis-harmonie-db "<description>"` | New migration file                            |
-| `npx wrangler d1 migrations apply amis-harmonie-db --local`          | Apply migrations locally                      |
-| `node scripts/communication-import.mjs --file payload.json` | Communication: simulation par défaut, `--sync-reservations`, `--apply`, `--remote` explicites ; secrets Worker Gmail : `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `COMM_TOKEN_KEY` (32 octets en base64). |
-| `npx wrangler d1 migrations apply amis-harmonie-db --remote`         | Apply migrations to **production**            |
-| `npx wrangler d1 migrations list amis-harmonie-db --remote`          | List migrations pending in production         |
+| Command                                                              | Purpose                                                                                                                                                                                                                |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                                                        | Dev server (Vite) → <http://localhost:5173>                                                                                                                                                                            |
+| `npm run build`                                                      | Production build                                                                                                                                                                                                       |
+| `npm run types`                                                      | TypeScript type-check (`tsc`)                                                                                                                                                                                          |
+| `npm run check`                                                      | Regenerate Cloudflare types, then type-check                                                                                                                                                                           |
+| `npm run generate`                                                   | `ensure-env`, then `wrangler types`                                                                                                                                                                                    |
+| `npm run lint` / `npm run lint:fix`                                  | ESLint — must be clean                                                                                                                                                                                                 |
+| `npm run format`                                                     | Prettier over `src/**/*.{ts,tsx,css,md}`                                                                                                                                                                               |
+| `npx vitest run`                                                     | **Run tests once** — use this in any workflow                                                                                                                                                                          |
+| `npx vitest run src/lib/__tests__/dates.test.ts`                     | Single test file                                                                                                                                                                                                       |
+| `npx vitest run -t "formate la date"`                                | Tests matching a name                                                                                                                                                                                                  |
+| `npm run release`                                                    | Build + deploy to production                                                                                                                                                                                           |
+| `npx wrangler d1 migrations create amis-harmonie-db "<description>"` | New migration file                                                                                                                                                                                                     |
+| `npx wrangler d1 migrations apply amis-harmonie-db --local`          | Apply migrations locally                                                                                                                                                                                               |
+| `node scripts/communication-import.mjs --file payload.json`          | Communication: simulation par défaut, `--sync-reservations`, `--apply`, `--remote` explicites ; secrets Worker Gmail : `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `COMM_TOKEN_KEY` (32 octets en base64). |
+| `npx wrangler d1 migrations apply amis-harmonie-db --remote`         | Apply migrations to **production**                                                                                                                                                                                     |
+| `npx wrangler d1 migrations list amis-harmonie-db --remote`          | List migrations pending in production                                                                                                                                                                                  |
 
 > **Trap — `npm test`, `npm run test:ui` and `npm run test:coverage` all start Vitest
 > in watch mode and never exit.** They are for interactive use only. Any script, gate,
@@ -172,7 +172,7 @@ src/
     types.ts            # All DB entity interfaces and unions
     seed-local.sql      # Local-only seed data — never run against --remote
   lib/                  # 15 modules (see below)
-migrations/             # 25 files — SOURCE OF TRUTH for the schema
+migrations/             # 27 files — SOURCE OF TRUTH for the schema
 public/                 # Served in production via the ASSETS binding
 types/                  # rw.d.ts, vite.d.ts, css.d.ts
 ```
@@ -295,7 +295,8 @@ Automatic e-mails (migration 0019): the Worker default export in `src/worker.tsx
 (`src/lib/communication/scheduled.ts`): `0 9 * * *` ⇒ `runScheduledTick` from
 `src/lib/notifications/scheduled.ts` (presence reminders), `*/5 * * * *` ⇒ the campaign engine
 of the Communication module (maintenance even in `off`; sends require mode `on` and a due wave
-with a successful real Gmail trial), anything else ⇒ no task, log the received cron expression. **Never
+with a successful real Gmail trial), `*/10 * * * *` ⇒ the read-only HelloAsso sync
+(`runHelloAssoSync`, does nothing unless `helloasso_sync_state.mode` is `on`), anything else ⇒ no task, log the received cron expression. **Never
 make the reminders run on another cron string.** Presence reminders are gated by
 `notification_settings.presence_reminders_mode` (`off` by default; a missing row, an unknown
 value, a read error or `test` without a valid test address all mean `off`). **Never add an
@@ -444,8 +445,8 @@ for schema-altering SQL.**
 5. Update `src/db/types.ts`, and `src/db/schema.sql` if you touched structure
 
 Migrations are **append-only** — never edit one that has already been applied. Guard
-with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 26 migrations, latest
-`0026_open_tracking_opt_out.sql`.
+with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 27 migrations, latest
+`0027_generic_reservations_helloasso.sql`.
 
 > **`migrations/` is authoritative. `src/db/schema.sql` is a stale reference — do not
 > use it to confirm that a table or column exists.** See §6.
@@ -484,7 +485,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **92 test files on disk, 91 executed, 849 tests passing** —
+Current baseline: **122 test files on disk, 121 executed, 1197 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 
@@ -502,6 +503,31 @@ sessions, pending login links and operator right; so do leaving ADMIN/SUPER_ADMI
 account, and the `handover` / `give-access` actions of `/api/admin/guardians` (helper
 `src/lib/communication/revocation.ts`, same batch as the change). In admin handlers, never bind a raw `?id=`:
 validate `/^\d+$/` and bind the number (SQLite turns `"10e-1"` into 1).
+
+Reservations and HelloAsso (migration 0027): design, decisions and go-live steps in
+`docs/reservations-helloasso.md`. Every event with reservations is a row of `reservation_events`
+(key `slug`, copied as `event_slug`); `reservations` / `reservation_checkins` replace
+`free_reservations` / `free_reservation_checkins`, which are kept untouched as a backup — never
+read or write the `free_*` tables again. `/api/admin/reservations` keeps the original code for an
+event of the `getFreeEvent` registry (the Rencontre, public form on the site) and delegates every
+other event to `src/app/api/admin/event-reservations.ts`; events, rates and ledger are in
+`reservation-events.ts`. HelloAsso is **read-only**: `src/lib/helloasso/` reads orders, payments
+and refunds through the API (never a webhook: the notification URL is unsigned and still belongs
+to Activepieces) into `helloasso_*` tables, then derives one reservation per seat item
+(`derive.ts`). Rules: an unknown HelloAsso state is « à confirmer », never « payé »; the sync
+never overwrites admin fields (`group_label`, `comment`) nor a status with `status_locked = 1`; a
+HelloAsso reservation is cancelled, never deleted; amounts are integer cents and the tip
+(`tip_cents`) is never income; no postal address, birth date or raw payload is stored. Statuses
+have no SQL CHECK (validated in `src/lib/reservations/model.ts`); the e-mail uniqueness index only
+applies to rows with `email_unique = 1` (the site's free form). Access to `/admin/helloasso` and
+`/api/admin/helloasso` (sync switch, accounting of all campaigns) is decided in one place,
+`HELLOASSO_ADMIN_ROLES` in `src/lib/helloasso/access.ts` (super-admins by default). Secrets
+`HELLOASSO_CLIENT_ID`, `HELLOASSO_CLIENT_SECRET`, `HELLOASSO_TOKEN_KEY` (32 bytes, base64; tokens
+are stored encrypted, never request a token with the client secret on each call); vars
+`HELLOASSO_ORGANIZATION_SLUG`, `HELLOASSO_API_BASE` (local mock: `node scripts/helloasso-mock.mjs`,
+cron `curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/10+*+*+*+*"`, super-admin
+cookie `admin_session=dev-superadmin-session` from `seed-local.sql`). New ESLint globals for
+Workers types (`D1Database`, …) are declared in `eslint.config.js`.
 
 ## 8. Where to look first
 

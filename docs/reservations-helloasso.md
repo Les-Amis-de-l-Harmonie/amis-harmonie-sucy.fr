@@ -9,21 +9,21 @@ billetterie reste sur HelloAsso, la page du site garde son bouton vers HelloAsso
 
 ## 1. Faits HelloAsso vérifiés (documentation officielle, lue le 18/12/2026)
 
-| Sujet | Fait | Source |
-| --- | --- | --- |
-| Authentification | OAuth2 « client credentials » : `POST https://api.helloasso.com/oauth2/token`. Jeton d'accès valable 30 min, jeton de rafraîchissement valable 30 jours et renouvelé à chaque usage. Il est **interdit** de redemander un jeton avec l'identifiant et le secret à chaque appel : il faut rafraîchir. | [getting-started](https://dev.helloasso.com/docs/getting-started) |
-| Limites | Sur l'API d'authentification seulement : 10 appels / 10 s, 20 / 10 min, 50 / h, sinon `429`. Aucune limite chiffrée n'est documentée pour l'API v5 elle-même. | [limitation-api](https://dev.helloasso.com/docs/limitation-api) |
-| Clé d'une association | Créée dans « Mon compte > Intégrations et API ». Elle reçoit le rôle `OrganizationAdmin` et les privilèges `AccessPublicData`, `AccessTransactions`, `Checkout`. | [obtenir-une-clé-api](https://dev.helloasso.com/docs/obtenir-une-clé-api), [privilèges-et-rôles](https://dev.helloasso.com/docs/privilèges-et-rôles) |
-| Commandes | `GET /v5/organizations/{slug}/orders` (toute l'association, filtre `formTypes`) et `GET /v5/organizations/{slug}/forms/{formType}/{formSlug}/orders`. Paramètres : `from`, `to` (exclusif), `pageSize` (défaut 20), `continuationToken`, `withDetails=true` (champs personnalisés), `sortOrder`. Une commande contient le payeur, les articles (`items` : tarif `name`, `tierId`, `amount`, participant `user`, `customFields`, `qrCode`, `state`) et les paiements (`payments` : `state`, `paymentMeans`, `cashOutState`, `idCashOut`, `cashOutDate`, `refundOperations`). Montants en centimes. | [orders (association)](https://dev.helloasso.com/reference/get_organizations-organizationslug-orders), [orders (formulaire)](https://dev.helloasso.com/reference/get_organizations-organizationslug-forms-formtype-formslug-orders) |
-| Paiements | `GET /v5/organizations/{slug}/payments` : mêmes filtres, plus `states` et `sortField` = `Date`, `UpdateDate` ou `CreationDate`. Chaque paiement porte sa commande (`order.id`, `formSlug`, `formType`), ses remboursements et son état de versement. | [payments](https://dev.helloasso.com/reference/get_organizations-organizationslug-payments), [états](https://dev.helloasso.com/docs/etats-des-paiements) |
-| Tarifs d'un formulaire | `GET /v5/organizations/{slug}/forms/{formType}/{formSlug}/public` : `tiers` (`id`, `label`, `price`, `tierType`) et leurs champs personnalisés. Liste des formulaires : `GET /v5/organizations/{slug}/forms`. | [form public](https://dev.helloasso.com/reference/get_organizations-organizationslug-forms-formtype-formslug-public) |
-| Versements | Détail d'un versement : `GET /v5/organizations/{slug}/cash-out/{cashOutId}/export`. | [cash-out](https://dev.helloasso.com/reference/get_organizations-organizationslug-cash-out-cashoutid-export) |
-| Pagination | Par `continuationToken`. Pas de total (`totalCount = -1`). **La fin est une page vide**, pas l'absence de jeton. La taille de page maximale n'est pas documentée. | [pagination](https://dev.helloasso.com/docs/pagination) |
-| Notifications : URL | Pour une **association**, la doc ne décrit qu'**une** URL, saisie dans « Mon compte > Intégrations et API ». Plusieurs URL (jusqu'à 5, filtrables par type) n'existent que par l'API réservée aux **partenaires**. | [notifications-webhook](https://dev.helloasso.com/docs/notifications-webhook) |
-| Notifications : sécurité | La signature (`x-ha-signature`, HMAC-SHA256) est **réservée aux partenaires**. Pour une association, seul contrôle documenté : l'adresse IP d'envoi (production `51.138.206.200`). Une demande de signature pour les associations est ouverte sur le forum, sans réponse. | [secure-webhook](https://dev.helloasso.com/docs/secure-webhook), [annonce](https://dev.helloasso.com/changelog/signature-de-notification), [forum](https://dev.helloasso.com/discuss/69f6fc1cf9bcc8322c5e2292) |
-| Notifications : format | `{ eventType: "Order" \| "Payment" \| "Form" \| "Organization", data }`. Un remboursement arrive comme `Payment` avec `state: "Refunded"` et `refundOperations`. Sans réponse 200, HelloAsso réessaie 16 fois (de 3 s à 27 h). | [types](https://dev.helloasso.com/docs/notification-exemple), [remboursé](https://dev.helloasso.com/docs/paiement-remboursé) |
-| Remboursement par API | Fermé aux clés d'association (obsolète). Les remboursements se font dans l'interface HelloAsso. | [changelog](https://dev.helloasso.com/changelog/mise-à-jour-de-sécurité-api-remboursement) |
-| Bac à sable | `https://api.helloasso-sandbox.com`, comptes séparés. | [sandbox](https://dev.helloasso.com/docs/environnements-production-et-sandbox-test) |
+| Sujet                    | Fait                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Source                                                                                                                                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentification         | OAuth2 « client credentials » : `POST https://api.helloasso.com/oauth2/token`. Jeton d'accès valable 30 min, jeton de rafraîchissement valable 30 jours et renouvelé à chaque usage. Il est **interdit** de redemander un jeton avec l'identifiant et le secret à chaque appel : il faut rafraîchir.                                                                                                                                                                                                                                                                                              | [getting-started](https://dev.helloasso.com/docs/getting-started)                                                                                                                                                                   |
+| Limites                  | Sur l'API d'authentification seulement : 10 appels / 10 s, 20 / 10 min, 50 / h, sinon `429`. Aucune limite chiffrée n'est documentée pour l'API v5 elle-même.                                                                                                                                                                                                                                                                                                                                                                                                                                     | [limitation-api](https://dev.helloasso.com/docs/limitation-api)                                                                                                                                                                     |
+| Clé d'une association    | Créée dans « Mon compte > Intégrations et API ». Elle reçoit le rôle `OrganizationAdmin` et les privilèges `AccessPublicData`, `AccessTransactions`, `Checkout`.                                                                                                                                                                                                                                                                                                                                                                                                                                  | [obtenir-une-clé-api](https://dev.helloasso.com/docs/obtenir-une-clé-api), [privilèges-et-rôles](https://dev.helloasso.com/docs/privilèges-et-rôles)                                                                                |
+| Commandes                | `GET /v5/organizations/{slug}/orders` (toute l'association, filtre `formTypes`) et `GET /v5/organizations/{slug}/forms/{formType}/{formSlug}/orders`. Paramètres : `from`, `to` (exclusif), `pageSize` (défaut 20), `continuationToken`, `withDetails=true` (champs personnalisés), `sortOrder`. Une commande contient le payeur, les articles (`items` : tarif `name`, `tierId`, `amount`, participant `user`, `customFields`, `qrCode`, `state`) et les paiements (`payments` : `state`, `paymentMeans`, `cashOutState`, `idCashOut`, `cashOutDate`, `refundOperations`). Montants en centimes. | [orders (association)](https://dev.helloasso.com/reference/get_organizations-organizationslug-orders), [orders (formulaire)](https://dev.helloasso.com/reference/get_organizations-organizationslug-forms-formtype-formslug-orders) |
+| Paiements                | `GET /v5/organizations/{slug}/payments` : mêmes filtres, plus `states` et `sortField` = `Date`, `UpdateDate` ou `CreationDate`. Chaque paiement porte sa commande (`order.id`, `formSlug`, `formType`), ses remboursements et son état de versement.                                                                                                                                                                                                                                                                                                                                              | [payments](https://dev.helloasso.com/reference/get_organizations-organizationslug-payments), [états](https://dev.helloasso.com/docs/etats-des-paiements)                                                                            |
+| Tarifs d'un formulaire   | `GET /v5/organizations/{slug}/forms/{formType}/{formSlug}/public` : `tiers` (`id`, `label`, `price`, `tierType`) et leurs champs personnalisés. Liste des formulaires : `GET /v5/organizations/{slug}/forms`.                                                                                                                                                                                                                                                                                                                                                                                     | [form public](https://dev.helloasso.com/reference/get_organizations-organizationslug-forms-formtype-formslug-public)                                                                                                                |
+| Versements               | Détail d'un versement : `GET /v5/organizations/{slug}/cash-out/{cashOutId}/export`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | [cash-out](https://dev.helloasso.com/reference/get_organizations-organizationslug-cash-out-cashoutid-export)                                                                                                                        |
+| Pagination               | Par `continuationToken`. Pas de total (`totalCount = -1`). **La fin est une page vide**, pas l'absence de jeton. La taille de page maximale n'est pas documentée.                                                                                                                                                                                                                                                                                                                                                                                                                                 | [pagination](https://dev.helloasso.com/docs/pagination)                                                                                                                                                                             |
+| Notifications : URL      | Pour une **association**, la doc ne décrit qu'**une** URL, saisie dans « Mon compte > Intégrations et API ». Plusieurs URL (jusqu'à 5, filtrables par type) n'existent que par l'API réservée aux **partenaires**.                                                                                                                                                                                                                                                                                                                                                                                | [notifications-webhook](https://dev.helloasso.com/docs/notifications-webhook)                                                                                                                                                       |
+| Notifications : sécurité | La signature (`x-ha-signature`, HMAC-SHA256) est **réservée aux partenaires**. Pour une association, seul contrôle documenté : l'adresse IP d'envoi (production `51.138.206.200`). Une demande de signature pour les associations est ouverte sur le forum, sans réponse.                                                                                                                                                                                                                                                                                                                         | [secure-webhook](https://dev.helloasso.com/docs/secure-webhook), [annonce](https://dev.helloasso.com/changelog/signature-de-notification), [forum](https://dev.helloasso.com/discuss/69f6fc1cf9bcc8322c5e2292)                      |
+| Notifications : format   | `{ eventType: "Order" \| "Payment" \| "Form" \| "Organization", data }`. Un remboursement arrive comme `Payment` avec `state: "Refunded"` et `refundOperations`. Sans réponse 200, HelloAsso réessaie 16 fois (de 3 s à 27 h).                                                                                                                                                                                                                                                                                                                                                                    | [types](https://dev.helloasso.com/docs/notification-exemple), [remboursé](https://dev.helloasso.com/docs/paiement-remboursé)                                                                                                        |
+| Remboursement par API    | Fermé aux clés d'association (obsolète). Les remboursements se font dans l'interface HelloAsso.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | [changelog](https://dev.helloasso.com/changelog/mise-à-jour-de-sécurité-api-remboursement)                                                                                                                                          |
+| Bac à sable              | `https://api.helloasso-sandbox.com`, comptes séparés.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | [sandbox](https://dev.helloasso.com/docs/environnements-production-et-sandbox-test)                                                                                                                                                 |
 
 Non vérifiable sans clé (on n'en dépend donc pas) : si une clé d'association peut, malgré la doc,
 ajouter une 2e URL par `PUT /v5/partners/me/api-notifications/organizations/{slug}` ; la taille de
@@ -89,18 +89,21 @@ l'API reste l'archive, une relecture complète peut ajouter un champ plus tard.
 
 **Réservations génériques** :
 
-- `reservation_events` : `id`, `slug` unique, `title`, `starts_at`, `place`, `capacity`,
+- `reservation_events` : `slug` (clé, reprise telle quelle dans les autres tables : `event_slug`), `title`, `starts_at`, `place`, `capacity`,
   `kind` (`free` / `paid`), `helloasso_form_type`, `helloasso_form_slug` (lien facultatif),
   `archived_at`. Deux lignes au départ : `rencontre-harmonies-2026` (513 places, gratuit) et
   `sucy-dansant-2027` (156 places, formulaire `Event` / `the-dansant-2027-sucy-en-brie`).
-- `reservation_rates` : `event_id`, `label`, `price_cents`, `helloasso_tier_id` (nul pour un tarif
-  hors ligne), `seats` (1, ou 0 pour un article qui n'est pas une place), `sort_order`, `active`.
+- `reservation_rates` : `event_slug`, `label`, `price_cents`, `helloasso_tier_id` (nul pour un tarif
+  hors ligne), `seats` (1, ou 0 pour un article qui n'est pas une place), `sort_order`, `active`, `needs_review`.
   Les tarifs du Thé Dansant 2027 sont **importés du formulaire HelloAsso** (bouton « Importer les
   tarifs »), puis complétés à la main (« Offert » 0 €). Un tarif HelloAsso inconnu rencontré à la
   synchronisation est créé automatiquement et signalé « à vérifier ».
 - `reservations` : une ligne = une personne ou un groupe au même tarif.
-  `event_id`, `origin` (`web`, `admin`, `helloasso`), `helloasso_item_id` (unique) et
-  `helloasso_order_id`, `status` (`confirmed`, `pending` = à confirmer, `cancelled`),
+  `event_slug`, `origin` (`web`, `admin`, `helloasso`), `helloasso_item_id` (unique) et
+  `helloasso_order_id`, `status` (`active`, `pending` = à confirmer, `cancelled` ; `active` est
+  gardé de la Rencontre pour que son code reste inchangé), `status_locked` (statut fixé par un
+  admin : la synchronisation ne le change plus), `email_unique` (1 pour le formulaire gratuit du
+  site : une réservation par e-mail ; 0 ailleurs, un payeur HelloAsso prend plusieurs places),
   `payment_status` (`paid`, `unpaid`, `offered`, `refunded`, `none` pour le gratuit),
   `payment_means` (`helloasso`, `card`, `cash`, `check`), `rate_id`, `rate_label`,
   `unit_price_cents`, `party_size`, demandeur (`requester_name`), `last_name`, `first_name`,
@@ -110,12 +113,14 @@ l'API reste l'archive, une relecture complète peut ajouter un champ plus tard.
   `updated_at`.
   Les 7 statuts de la feuille deviennent des libellés calculés : Payé, Non payé, À confirmer,
   Offert, Annulé (= annulé non payé ou remboursé), Annulé (payé) (= annulé, payé, non
-  remboursé), Absent (= non pointé une fois l'événement passé).
-- `reservation_checkins` : même structure que l'actuelle (`event_id`, `reservation_id`, `delta`,
+  remboursé), Absent (= non pointé 24 h après le début, si le pointage a été utilisé), et
+  Réservé pour un événement gratuit. Aucune contrainte CHECK sur les statuts : la validation est
+  dans le code (`src/lib/reservations/model.ts`).
+- `reservation_checkins` : même structure que l'actuelle (`event_slug`, `reservation_id`, `delta`,
   `op_id` unique, `operator`).
-- `reservation_ledger` : bilan de l'événement hors billetterie : `event_id`, `kind`
+- `reservation_ledger` : bilan de l'événement hors billetterie : `event_slug`, `kind`
   (`income` / `expense`), `category` (bar, tombola, salle, orchestre, autre…), `label`,
-  `amount_cents`, `payment_means`, `date`, `note`.
+  `amount_cents`, `payment_means`, `entry_date`, `note`.
 
 **Lien HelloAsso → réservations.** Pour un événement lié à un formulaire, chaque article
 HelloAsso de type inscription devient une réservation (`origin = helloasso`, 1 place). À chaque
@@ -133,8 +138,8 @@ nouvelles tables.
 
 1. La migration 0027 crée les tables et **copie** `free_reservations` → `reservations` et
    `free_reservation_checkins` → `reservation_checkins` **en gardant les mêmes identifiants**
-   (les liens du module Communication restent valides). `status active` → `confirmed`,
-   `payment_status = none`, tarif « Entrée gratuite » 0 €.
+   (les liens du module Communication restent valides). `status` inchangé (`active` /
+   `cancelled`), `payment_status = none`, `email_unique = 1`, tarif « Entrée gratuite » 0 €.
 2. Les anciennes tables ne sont **ni modifiées ni supprimées** : elles servent de sauvegarde. Leur
    suppression fera l'objet d'une migration ultérieure, après validation.
 3. Le code (formulaire public gratuit, admin, pointage, statistiques, imports et désinscription du
@@ -200,3 +205,84 @@ rien.
   cron déclenché à la main, vérification des écrans.
 - Aucune donnée personnelle de production n'est lue : contrôles en production par comptes et
   sommes uniquement.
+
+## 8. Réalisé (branche `feat/reservations-helloasso`) et écarts avec la conception
+
+Code : `src/lib/helloasso/` (client, ingestion, dérivation des réservations, synchronisation,
+accès), `src/lib/reservations/` (modèle, tableau de bord, accès base), API
+`src/app/api/admin/{event-reservations,reservation-events,helloasso}.ts`, écrans
+`src/app/admin/{ReservationsHub,EventReservationsAdmin,EventReservationsConfig,HelloAssoAdmin}.tsx`.
+Le schéma exact est celui de `migrations/0027_generic_reservations_helloasso.sql`.
+
+- **Cron** : `*/10 * * * *`, routé par `routeScheduled` comme les deux autres. Rien n'est lu tant
+  que `helloasso_sync_state.mode` n'est pas `on` (réglage de `/admin/helloasso`, `off` par
+  défaut) ou sans les trois secrets. Relecture complète toutes les 24 h, reprise là où elle
+  s'est arrêtée si elle dépasse la limite de pages d'un passage.
+- **Annulation sans mouvement de paiement** (article annulé chez HelloAsso sans remboursement) :
+  vue à la relecture complète, donc sous 24 h au plus, ou tout de suite avec « Tout relire ».
+  Un remboursement, lui, est vu au passage suivant (liste des paiements triée par mise à jour).
+- **Accès** : réservations, tarifs et bilan d'un événement pour tous les admins ; `/admin/helloasso`
+  (synchronisation et comptabilité toutes campagnes) pour les rôles de
+  `HELLOASSO_ADMIN_ROLES` dans `src/lib/helloasso/access.ts`, seul endroit à modifier.
+- **Montants** : le pourboire laissé à HelloAsso (`tip_cents`) est stocké à part et n'entre dans
+  aucune recette. Dans le tableau de bord d'un événement, tout paiement HelloAsso (carte,
+  prélèvement, virement) est regroupé sous « En ligne (HelloAsso) ». Une réservation « Annulé
+  (payé) » reste comptée dans l'encaissé (l'argent n'a pas été rendu) mais plus dans les places.
+- **Remboursement partiel** : si les remboursements connus d'un paiement font moins que son
+  montant, la commande n'est pas annulée en bloc ; c'est l'état de chaque article chez HelloAsso
+  qui décide. La comptabilité compte la somme des remboursements traités.
+- **Paiement en plusieurs fois** : à vérifier sur le bac à sable HelloAsso avant de s'y fier. Si
+  HelloAsso marque l'article réglé dès la première échéance, le tableau de bord de l'événement
+  affichera le prix entier alors que la comptabilité ne compte que les échéances reçues.
+- **Articles qui ne sont pas des places** (don, option) : visibles dans la comptabilité HelloAsso,
+  pas dans les entrées de l'événement ; pour les compter au bilan, ajouter une ligne de recette.
+- **Réservation HelloAsso** : participant, tarif et prix non modifiables dans l'admin ; table,
+  commentaire et statut le sont. Un statut forcé pose `status_locked` ; « Revenir au statut
+  HelloAsso » le lève. Pas de suppression (annulation seulement).
+- **Événements** : créés et réglés dans l'admin (onglet Configuration). La Rencontre, qui a un
+  formulaire public sur le site, garde son écran d'origine ; les autres événements utilisent
+  l'écran générique. La liste imprimable `/admin/reservations/impression` reste propre à la
+  Rencontre ; pour les autres, bouton « Imprimer » de la liste et export CSV.
+- **Mode accueil** : pour tout événement ; affiche le tarif, le demandeur et « À encaisser » pour
+  une réservation payante non réglée. Le `qr_code` des billets est stocké, pas encore scanné.
+- **Hors version 1**, comme prévu : notification (webhook), scan des QR codes, détail des
+  versements ligne à ligne.
+
+### Essai local avec l'API simulée
+
+```shell
+npx wrangler d1 migrations apply amis-harmonie-db --local
+npx wrangler d1 execute amis-harmonie-db --local --file src/db/seed-local.sql
+node scripts/helloasso-mock.mjs --port 8787          # commandes fictives
+# .dev.vars : HELLOASSO_API_BASE=http://localhost:8787, HELLOASSO_CLIENT_ID=mock,
+#             HELLOASSO_CLIENT_SECRET=mock, HELLOASSO_TOKEN_KEY=$(head -c 32 /dev/urandom | base64)
+npm run dev
+curl "http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/10+*+*+*+*"
+```
+
+Cookie `admin_session=dev-superadmin-session` pour `/admin/helloasso`. Scénarios : `POST
+/_mock/order`, `/_mock/refund`, `/_mock/cashout`, `/_mock/expire` (voir l'en-tête du script).
+
+## 9. Mise en production (dans cet ordre, chaque étape sur feu vert de Maxime)
+
+1. Secrets du Worker : `HELLOASSO_CLIENT_ID`, `HELLOASSO_CLIENT_SECRET` (créés par Maxime dans
+   HelloAsso), `HELLOASSO_TOKEN_KEY` (32 octets aléatoires en base64, jamais affichés). Sans eux,
+   le site fonctionne et ne lit rien.
+2. Relever les agrégats de la Rencontre avant bascule (aucun nom, aucun e-mail) :
+   `SELECT COUNT(*), SUM(party_size), SUM(newsletter_opt_in), SUM(unsubscribed_at IS NOT NULL)
+FROM free_reservations` et `SELECT COUNT(*), SUM(delta) FROM free_reservation_checkins`.
+3. `npx wrangler d1 migrations apply amis-harmonie-db --remote` (0027, ajouts seulement).
+4. **Tout de suite après**, sans rien faire dans l'admin entre les deux : fusion de la branche
+   dans `main`, puis `npm run release`. Entre 3 et 4, l'ancien code écrit encore dans
+   `free_reservations` : une modification faite dans cet intervalle ne serait pas recopiée.
+5. Contrôle : mêmes agrégats sur `reservations WHERE event_slug = 'rencontre-harmonies-2026'` et
+   `reservation_checkins`. En cas d'écart sur les désinscriptions, requête rejouable :
+   `UPDATE reservations SET unsubscribed_at = (SELECT f.unsubscribed_at FROM free_reservations f
+WHERE f.id = reservations.id) WHERE unsubscribed_at IS NULL AND id IN (SELECT id FROM
+free_reservations WHERE unsubscribed_at IS NOT NULL)`.
+6. Dans `/admin/reservations` > Sucy Dansant 2027 > Configuration : vérifier capacité (156) et
+   lien vers le formulaire ; « Importer les tarifs HelloAsso ».
+7. Dans `/admin/helloasso` : « Tout relire depuis HelloAsso » (reprise de l'historique), contrôle
+   par agrégats avec HelloAsso et la feuille, puis activation de la lecture automatique.
+8. Période en parallèle avec Activepieces ; son arrêt, et la suppression ultérieure des tables
+   `free_*`, restent des décisions séparées.
