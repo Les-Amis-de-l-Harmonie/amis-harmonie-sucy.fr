@@ -23,7 +23,7 @@ export interface AdminReservation {
   createdAt: string;
   updatedAt: string;
   anonymizedAt: string | null;
-  /** Personnes pointées à l'entrée (somme du journal `free_reservation_checkins`). */
+  /** Personnes pointées à l'entrée (somme du journal `reservation_checkins`). */
   checkedIn: number;
 }
 

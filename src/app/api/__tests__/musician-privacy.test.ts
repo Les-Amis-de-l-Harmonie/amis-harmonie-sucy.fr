@@ -144,7 +144,9 @@ function createDatabase(): DatabaseSync {
     null
   );
   database
-    .prepare("INSERT INTO guardian_links (guardian_user_id, child_user_id, relation) VALUES (6, 2, 'mère')")
+    .prepare(
+      "INSERT INTO guardian_links (guardian_user_id, child_user_id, relation) VALUES (6, 2, 'mère')"
+    )
     .run();
   database
     .prepare(

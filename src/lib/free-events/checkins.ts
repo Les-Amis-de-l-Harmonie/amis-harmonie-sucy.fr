@@ -46,6 +46,12 @@ export interface CheckinReservation {
   email: string | null;
   partySize: number;
   status: "active" | "cancelled";
+  /** Payeur de la commande (HelloAsso) ou demandeur, s'il diffère du participant. */
+  requesterName?: string | null;
+  /** Tarif de la réservation (événements payants). */
+  rateLabel?: string | null;
+  /** Réservation payante pas encore réglée : à encaisser à l'entrée. */
+  paymentDue?: boolean;
   /** Somme des pointages ; peut dépasser `partySize`. */
   checkedIn: number;
   /** Historique des pointages, du plus ancien au plus récent. */
@@ -170,13 +176,15 @@ export function normalizeSearchText(value: string): string {
  * dans n'importe quel ordre. Une recherche vide correspond à tout.
  */
 export function matchesCheckinSearch(
-  reservation: Pick<CheckinReservation, "lastName" | "firstName" | "email">,
+  reservation: Pick<CheckinReservation, "lastName" | "firstName" | "email" | "requesterName">,
   query: string
 ): boolean {
   const tokens = normalizeSearchText(query).split(" ").filter(Boolean);
   if (tokens.length === 0) return true;
   const haystack = normalizeSearchText(
-    [reservation.lastName, reservation.firstName, reservation.email].filter(Boolean).join(" ")
+    [reservation.lastName, reservation.firstName, reservation.email, reservation.requesterName]
+      .filter(Boolean)
+      .join(" ")
   );
   const compactHaystack = haystack.replaceAll(" ", "");
   return tokens.every((token) => haystack.includes(token) || compactHaystack.includes(token));

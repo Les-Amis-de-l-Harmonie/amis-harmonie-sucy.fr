@@ -393,6 +393,13 @@ export interface InfoSettings {
   updated_at: string;
 }
 
+/**
+ * Réservations de la Rencontre d'Harmonies (formulaire public gratuit). Depuis la migration
+ * 0027, ces lignes vivent dans les tables génériques `reservations` / `reservation_checkins`,
+ * qui portent d'autres colonnes (tarif, paiement, HelloAsso) : voir les types de
+ * `src/lib/reservations/events.ts` et `src/lib/reservations/model.ts`. Les anciennes tables
+ * `free_reservations` / `free_reservation_checkins` ne servent plus que de sauvegarde.
+ */
 export type FreeReservationStatus = "active" | "cancelled";
 export type FreeReservationOrigin = "web" | "admin";
 

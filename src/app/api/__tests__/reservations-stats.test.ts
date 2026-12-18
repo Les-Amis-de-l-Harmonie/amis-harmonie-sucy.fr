@@ -1,9 +1,9 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { handleReservationStatsApi } from "../reservations-stats";
+import { applyReservationMigrations } from "@/__tests__/reservation-db";
 
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -59,7 +59,7 @@ function createD1Database(database: DatabaseSync): {
 
 function createDatabase(): DatabaseSync {
   const database = new DatabaseSync(":memory:");
-  database.exec(readFileSync("migrations/0015_create_free_reservations.sql", "utf8"));
+  applyReservationMigrations(database);
   return database;
 }
 
@@ -86,7 +86,7 @@ function insertReservation(
 ): void {
   database
     .prepare(
-      `INSERT INTO free_reservations (
+      `INSERT INTO reservations (
         event_slug, last_name, first_name, email, email_normalized, party_size, interests, source,
         newsletter_opt_in, confirmation_sent_at, confirmation_error, status, origin, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`

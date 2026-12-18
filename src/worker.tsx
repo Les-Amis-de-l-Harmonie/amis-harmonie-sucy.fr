@@ -34,6 +34,8 @@ import { handleReservationSubmission } from "@/app/api/reservations";
 import { handleReservationStatsApi } from "@/app/api/reservations-stats";
 import { handleReservationsAdminApi } from "@/app/api/admin/reservations";
 import { handleReservationCheckinsApi } from "@/app/api/admin/reservation-checkins";
+import { handleReservationEventsApi } from "@/app/api/admin/reservation-events";
+import { handleHelloAssoAdminApi } from "@/app/api/admin/helloasso";
 import {
   handleMagicLinkRequest,
   handleMagicLinkVerify,
@@ -98,6 +100,7 @@ import {
   AdminNotificationsPage,
   AdminCommunicationPage,
   AdminReservationsPage,
+  AdminHelloAssoPage,
   AdminReservationsPrintPage,
   AdminReservationsCheckinPage,
 } from "@/app/admin/pages";
@@ -114,6 +117,9 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { runScheduledTick } from "@/lib/notifications/scheduled";
 import { runCampaignTick } from "@/lib/communication/engine";
 import { routeScheduled } from "@/lib/communication/scheduled";
+import { runHelloAssoSync } from "@/lib/helloasso/sync";
+import { readHelloAssoConfig } from "@/lib/helloasso/config";
+import { canManageHelloAsso } from "@/lib/helloasso/access";
 import { GmailTransport, getGmailAccessToken } from "@/lib/communication/gmail";
 import { readGmailConfig } from "@/lib/communication/gmail-secrets";
 import { communicationOperator } from "@/lib/communication/access";
@@ -325,6 +331,12 @@ const app = defineApp([
   ),
   route("/api/admin/reservations/checkins", ({ request }: { request: Request }) =>
     handleReservationCheckinsApi(request)
+  ),
+  route("/api/admin/reservations/events", ({ request }: { request: Request }) =>
+    handleReservationEventsApi(request)
+  ),
+  route("/api/admin/helloasso", ({ request }: { request: Request }) =>
+    handleHelloAssoAdminApi(request)
   ),
   route("/api/admin/gallery", ({ request }: { request: Request }) => handleGalleryApi(request)),
   route("/api/admin/upload", async ({ request }: { request: Request }) => {
@@ -622,6 +634,18 @@ const app = defineApp([
       return <AdminReservationsPage email={auth.email} role={auth.role} />;
     }),
 
+    route("/admin/helloasso", async ({ request }: { request: Request }) => {
+      const auth = await adminAuthMiddleware({ request });
+      if (auth instanceof Response) return auth;
+      return (
+        <AdminHelloAssoPage
+          email={auth.email}
+          role={auth.role}
+          allowed={canManageHelloAsso(auth.role)}
+        />
+      );
+    }),
+
     route("/admin/reservations/impression", async ({ request }: { request: Request }) => {
       const auth = await adminAuthMiddleware({ request });
       if (auth instanceof Response) return auth;
@@ -811,7 +835,8 @@ export default {
           transport: new GmailTransport(),
           getAccessToken: (connectedAt) => getGmailAccessToken(environment.DB, config, connectedAt),
         });
-      }
+      },
+      () => runHelloAssoSync(environment.DB, readHelloAssoConfig(environment))
     );
   },
 };

@@ -60,7 +60,7 @@ export async function handleReservationSubmission(request: Request): Promise<Res
 
   try {
     const existingActive = await env.DB.prepare(
-      `SELECT id FROM free_reservations
+      `SELECT id FROM reservations
        WHERE event_slug = ? AND email_normalized = ? AND status = 'active'
          AND anonymized_at IS NULL LIMIT 1`
     )
@@ -70,7 +70,7 @@ export async function handleReservationSubmission(request: Request): Promise<Res
     if (existingActive) return jsonResponse({ error: event.duplicateMessage }, 409);
 
     const cancelled = await env.DB.prepare(
-      `SELECT id FROM free_reservations
+      `SELECT id FROM reservations
        WHERE event_slug = ? AND email_normalized = ? AND status = 'cancelled'
          AND anonymized_at IS NULL LIMIT 1`
     )
@@ -81,7 +81,7 @@ export async function handleReservationSubmission(request: Request): Promise<Res
     if (cancelled) {
       reservationId = cancelled.id;
       await env.DB.prepare(
-        `UPDATE free_reservations SET
+        `UPDATE reservations SET
            last_name = ?, first_name = ?, email = ?, email_normalized = ?, party_size = ?,
            interests = ?, source = ?, newsletter_opt_in = ?, newsletter_consent_at = ?,
            consent_text_version = ?, status = 'active', origin = 'web',
@@ -105,10 +105,16 @@ export async function handleReservationSubmission(request: Request): Promise<Res
         .run();
     } else {
       const inserted = await env.DB.prepare(
-        `INSERT INTO free_reservations (
+        `INSERT INTO reservations (
            event_slug, last_name, first_name, email, email_normalized, party_size, interests,
-           source, newsletter_opt_in, newsletter_consent_at, consent_text_version, origin
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'web')`
+           source, newsletter_opt_in, newsletter_consent_at, consent_text_version, origin,
+           email_unique, reserved_at, rate_id, rate_label
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'web', 1,
+           strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+           (SELECT id FROM reservation_rates WHERE event_slug = ?1 AND active = 1
+            ORDER BY sort_order, id LIMIT 1),
+           (SELECT label FROM reservation_rates WHERE event_slug = ?1 AND active = 1
+            ORDER BY sort_order, id LIMIT 1))`
       )
         .bind(
           event.slug,
@@ -141,7 +147,7 @@ export async function handleReservationSubmission(request: Request): Promise<Res
 
     try {
       await env.DB.prepare(
-        `UPDATE free_reservations SET confirmation_sent_at = ?, confirmation_error = ?,
+        `UPDATE reservations SET confirmation_sent_at = ?, confirmation_error = ?,
          updated_at = datetime('now') WHERE id = ?`
       )
         .bind(confirmationSentAt, confirmationError, reservationId)

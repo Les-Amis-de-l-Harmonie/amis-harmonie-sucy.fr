@@ -342,9 +342,9 @@ export async function syncReservations(ctx: CommImportRequest): Promise<ImportRe
     .prepare(
       `SELECT r.id,r.event_slug,r.email_normalized,r.first_name,r.last_name,r.status,
     r.newsletter_opt_in,r.newsletter_consent_at,r.consent_text_version,r.unsubscribed_at,
-    CASE WHEN r.event_slug='rencontre-harmonies-2026' THEN (SELECT coalesce(sum(delta),0) FROM free_reservation_checkins k
-      WHERE k.event_slug=r.event_slug AND k.reservation_id=r.id) ELSE 0 END AS attended
-    FROM free_reservations r WHERE r.anonymized_at IS NULL AND r.email_normalized IS NOT NULL
+    (SELECT coalesce(sum(delta),0) FROM reservation_checkins k
+      WHERE k.event_slug=r.event_slug AND k.reservation_id=r.id) AS attended
+    FROM reservations r WHERE r.anonymized_at IS NULL AND r.email_normalized IS NOT NULL
     AND (r.unsubscribed_at IS NOT NULL OR (r.status='active' AND r.newsletter_opt_in=1 AND r.newsletter_consent_at IS NOT NULL))
     ORDER BY r.id`
     )

@@ -14,15 +14,21 @@ import {
   type WalkInCheckinSuccess,
 } from "@/lib/free-events/checkins";
 import { checkinRequestSchema, validationFields } from "@/lib/free-events/schema";
-import { getFreeEvent } from "@/lib/free-events";
+import { getReservationEvent } from "@/lib/reservations/events";
 import { logger, getRequestLogContext } from "@/lib/logger";
 
 interface CheckinRow extends FreeReservationCheckin {}
 
-type CheckinReservationRow = Pick<
+interface CheckinReservationRow extends Pick<
   FreeReservation,
-  "id" | "last_name" | "first_name" | "email" | "party_size" | "status"
->;
+  "id" | "last_name" | "first_name" | "email" | "party_size"
+> {
+  status: string;
+  requester_name: string | null;
+  rate_label: string | null;
+  payment_status: string;
+  unit_price_cents: number;
+}
 
 function noStore(response: Response): Response {
   const headers = new Headers(response.headers);
@@ -56,7 +62,7 @@ async function reservationState(
 ): Promise<{ checkedIn: number; history: CheckinEntry[] }> {
   const result = await env.DB.prepare(
     `SELECT id, event_slug, reservation_id, delta, op_id, operator, created_at
-     FROM free_reservation_checkins WHERE reservation_id = ? ORDER BY id`
+     FROM reservation_checkins WHERE reservation_id = ? ORDER BY id`
   )
     .bind(reservationId)
     .all<CheckinRow>();
@@ -68,7 +74,7 @@ async function reservationState(
 
 async function walkInCount(eventSlug: string): Promise<number> {
   const result = await env.DB.prepare(
-    `SELECT COALESCE(SUM(delta), 0) AS count FROM free_reservation_checkins
+    `SELECT COALESCE(SUM(delta), 0) AS count FROM reservation_checkins
      WHERE event_slug = ? AND reservation_id IS NULL`
   )
     .bind(eventSlug)
@@ -77,19 +83,21 @@ async function walkInCount(eventSlug: string): Promise<number> {
 }
 
 async function getCheckins(eventSlug: string): Promise<Response> {
-  const event = getFreeEvent(eventSlug);
+  const event = await getReservationEvent(env.DB, eventSlug);
   if (!event) return jsonResponse({ error: "Événement introuvable." }, 404);
 
   const [reservationResult, checkinResult] = await Promise.all([
     env.DB.prepare(
-      `SELECT id, last_name, first_name, email, party_size, status FROM free_reservations
+      `SELECT id, last_name, first_name, email, party_size, status, requester_name, rate_label,
+         payment_status, unit_price_cents
+       FROM reservations
        WHERE event_slug = ? AND anonymized_at IS NULL ORDER BY id`
     )
       .bind(event.slug)
       .all<CheckinReservationRow>(),
     env.DB.prepare(
       `SELECT id, event_slug, reservation_id, delta, op_id, operator, created_at
-       FROM free_reservation_checkins WHERE event_slug = ? ORDER BY id`
+       FROM reservation_checkins WHERE event_slug = ? ORDER BY id`
     )
       .bind(event.slug)
       .all<CheckinRow>(),
@@ -103,7 +111,11 @@ async function getCheckins(eventSlug: string): Promise<Response> {
       firstName: row.first_name,
       email: row.email,
       partySize: row.party_size,
-      status: row.status,
+      // « À confirmer » se pointe comme une réservation active.
+      status: row.status === "cancelled" ? "cancelled" : "active",
+      requesterName: row.requester_name,
+      rateLabel: row.rate_label,
+      paymentDue: row.payment_status === "unpaid" && row.unit_price_cents > 0,
       checkedIn: 0,
       history: [],
     });
@@ -135,7 +147,7 @@ async function getCheckins(eventSlug: string): Promise<Response> {
   };
   const payload: CheckinPayload = {
     serverTime: new Date().toISOString(),
-    event: { slug: event.slug, title: event.title, capacity: event.venueCapacity },
+    event: { slug: event.slug, title: event.title, capacity: event.capacity },
     reservations,
     totals,
   };
@@ -157,7 +169,7 @@ async function postCheckin(request: Request, operator: string): Promise<Response
   }
 
   const data: CheckinRequest = parsed.data;
-  const event = getFreeEvent(data.eventSlug);
+  const event = await getReservationEvent(env.DB, data.eventSlug);
   if (!event) return jsonResponse({ error: "Événement introuvable." }, 404);
 
   if (data.kind === "reservation") {
@@ -172,7 +184,7 @@ async function checkInReservation(
   operator: string
 ): Promise<Response> {
   const reservation = await env.DB.prepare(
-    `SELECT id, event_slug, anonymized_at FROM free_reservations
+    `SELECT id, event_slug, anonymized_at FROM reservations
      WHERE id = ? AND event_slug = ?`
   )
     .bind(data.reservationId, eventSlug)
@@ -198,10 +210,10 @@ async function checkInReservation(
 
   const delta = data.to - data.from;
   const result = await env.DB.prepare(
-    `INSERT OR IGNORE INTO free_reservation_checkins
+    `INSERT OR IGNORE INTO reservation_checkins
        (event_slug, reservation_id, delta, op_id, operator)
      SELECT ?, ?, ?, ?, ?
-     WHERE (SELECT COALESCE(SUM(delta), 0) FROM free_reservation_checkins
+     WHERE (SELECT COALESCE(SUM(delta), 0) FROM reservation_checkins
        WHERE reservation_id = ?) = ?`
   )
     .bind(eventSlug, data.reservationId, delta, data.opId, operator, data.reservationId, data.from)
@@ -218,7 +230,7 @@ async function checkInReservation(
     return jsonResponse(response);
   }
 
-  const duplicate = await env.DB.prepare("SELECT id FROM free_reservation_checkins WHERE op_id = ?")
+  const duplicate = await env.DB.prepare("SELECT id FROM reservation_checkins WHERE op_id = ?")
     .bind(data.opId)
     .first<{ id: number }>();
   const state = await reservationState(data.reservationId);
@@ -247,10 +259,10 @@ async function checkInWalkIn(
   operator: string
 ): Promise<Response> {
   const result = await env.DB.prepare(
-    `INSERT OR IGNORE INTO free_reservation_checkins
+    `INSERT OR IGNORE INTO reservation_checkins
        (event_slug, reservation_id, delta, op_id, operator)
      SELECT ?, NULL, ?, ?, ?
-     WHERE (SELECT COALESCE(SUM(delta), 0) FROM free_reservation_checkins
+     WHERE (SELECT COALESCE(SUM(delta), 0) FROM reservation_checkins
        WHERE event_slug = ? AND reservation_id IS NULL) + ? >= 0`
   )
     .bind(eventSlug, data.delta, data.opId, operator, eventSlug, data.delta)
@@ -265,7 +277,7 @@ async function checkInWalkIn(
     return jsonResponse(response);
   }
 
-  const duplicate = await env.DB.prepare("SELECT id FROM free_reservation_checkins WHERE op_id = ?")
+  const duplicate = await env.DB.prepare("SELECT id FROM reservation_checkins WHERE op_id = ?")
     .bind(data.opId)
     .first<{ id: number }>();
   const currentWalkIns = await walkInCount(eventSlug);

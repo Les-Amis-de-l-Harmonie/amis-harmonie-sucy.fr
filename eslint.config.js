@@ -38,6 +38,12 @@ export default [
         FileReader: "readonly",
         localStorage: "readonly",
         crypto: "readonly",
+        CryptoKey: "readonly",
+        AbortSignal: "readonly",
+        RequestInit: "readonly",
+        // Cloudflare Workers (types globaux de worker-configuration.d.ts)
+        D1Database: "readonly",
+        D1PreparedStatement: "readonly",
         // HTML Element types
         HTMLElement: "readonly",
         HTMLInputElement: "readonly",

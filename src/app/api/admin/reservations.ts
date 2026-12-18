@@ -9,6 +9,8 @@ import {
   createAdminReservationSchema,
   validationFields,
 } from "@/lib/free-events/schema";
+import { getReservationEvent } from "@/lib/reservations/events";
+import { handleEventReservations } from "./event-reservations";
 import { sendEmail } from "@/lib/email";
 import { logger, getRequestLogContext } from "@/lib/logger";
 
@@ -147,16 +149,16 @@ async function getReservations(
 ): Promise<Response> {
   const [allResult, activeResult, checkinResult] = await Promise.all([
     env.DB.prepare(
-      "SELECT * FROM free_reservations WHERE event_slug = ? ORDER BY created_at DESC, id DESC"
+      "SELECT * FROM reservations WHERE event_slug = ? ORDER BY created_at DESC, id DESC"
     )
       .bind(event.slug)
       .all<ReservationRow>(),
-    env.DB.prepare("SELECT * FROM free_reservations WHERE event_slug = ? AND status = 'active'")
+    env.DB.prepare("SELECT * FROM reservations WHERE event_slug = ? AND status = 'active'")
       .bind(event.slug)
       .all<ReservationRow>(),
     env.DB.prepare(
       `SELECT reservation_id, SUM(delta) AS checked_in
-       FROM free_reservation_checkins WHERE event_slug = ? GROUP BY reservation_id`
+       FROM reservation_checkins WHERE event_slug = ? GROUP BY reservation_id`
     )
       .bind(event.slug)
       .all<{ reservation_id: number | null; checked_in: number }>(),
@@ -229,7 +231,7 @@ async function createReservation(request: Request): Promise<Response> {
   const normalizedEmail = email?.trim().toLowerCase() ?? null;
   const existing = normalizedEmail
     ? await env.DB.prepare(
-        "SELECT id, status FROM free_reservations WHERE event_slug = ? AND email_normalized = ? AND anonymized_at IS NULL LIMIT 1"
+        "SELECT id, status FROM reservations WHERE event_slug = ? AND email_normalized = ? AND anonymized_at IS NULL LIMIT 1"
       )
         .bind(event.slug, normalizedEmail)
         .first<{ id: number; status: string }>()
@@ -249,10 +251,10 @@ async function createReservation(request: Request): Promise<Response> {
   const consentAt = data.newsletterOptIn ? new Date().toISOString() : null;
   try {
     const result = await env.DB.prepare(
-      `INSERT INTO free_reservations (
+      `INSERT INTO reservations (
         event_slug, last_name, first_name, email, email_normalized, party_size, interests, source,
-        newsletter_opt_in, newsletter_consent_at, consent_text_version, origin
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin')`
+        newsletter_opt_in, newsletter_consent_at, consent_text_version, origin, email_unique, reserved_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', 1, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`
     )
       .bind(
         event.slug,
@@ -277,7 +279,7 @@ async function createReservation(request: Request): Promise<Response> {
       });
       const sent = await sendEmail({ to: email, ...confirmation, replyTo: event.contact.email });
       await env.DB.prepare(
-        "UPDATE free_reservations SET confirmation_sent_at = ?, confirmation_error = ? WHERE id = ?"
+        "UPDATE reservations SET confirmation_sent_at = ?, confirmation_error = ? WHERE id = ?"
       )
         .bind(sent.ok ? new Date().toISOString() : null, sent.ok ? null : sent.error, id)
         .run();
@@ -295,7 +297,7 @@ async function updateReservation(url: URL, request: Request): Promise<Response> 
   const id = Number(url.searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0)
     return jsonResponse({ error: "Identifiant invalide." }, 400);
-  const current = await env.DB.prepare("SELECT * FROM free_reservations WHERE id = ?")
+  const current = await env.DB.prepare("SELECT * FROM reservations WHERE id = ?")
     .bind(id)
     .first<ReservationRow>();
   if (!current) return jsonResponse({ error: "Réservation introuvable." }, 404);
@@ -353,7 +355,7 @@ async function updateReservation(url: URL, request: Request): Promise<Response> 
   updates.push("updated_at = datetime('now')");
 
   try {
-    await env.DB.prepare(`UPDATE free_reservations SET ${updates.join(", ")} WHERE id = ?`)
+    await env.DB.prepare(`UPDATE reservations SET ${updates.join(", ")} WHERE id = ?`)
       .bind(...values, id)
       .run();
     return jsonResponse({ success: true });
@@ -369,7 +371,7 @@ async function resendConfirmation(url: URL): Promise<Response> {
   const id = Number(url.searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0)
     return jsonResponse({ error: "Identifiant invalide." }, 400);
-  const row = await env.DB.prepare("SELECT * FROM free_reservations WHERE id = ?")
+  const row = await env.DB.prepare("SELECT * FROM reservations WHERE id = ?")
     .bind(id)
     .first<ReservationRow>();
   if (!row) return jsonResponse({ error: "Réservation introuvable." }, 404);
@@ -385,7 +387,7 @@ async function resendConfirmation(url: URL): Promise<Response> {
   });
   const sent = await sendEmail({ to: row.email, ...content, replyTo: event.contact.email });
   await env.DB.prepare(
-    "UPDATE free_reservations SET confirmation_sent_at = ?, confirmation_error = ?, updated_at = datetime('now') WHERE id = ?"
+    "UPDATE reservations SET confirmation_sent_at = ?, confirmation_error = ?, updated_at = datetime('now') WHERE id = ?"
   )
     .bind(sent.ok ? new Date().toISOString() : null, sent.ok ? null : sent.error, id)
     .run();
@@ -399,7 +401,7 @@ async function resendFailed(url: URL): Promise<Response> {
   const event = eventSlug ? getFreeEvent(eventSlug) : undefined;
   if (!event) return jsonResponse({ error: "Événement introuvable." }, 404);
   const rows = await env.DB.prepare(
-    `SELECT * FROM free_reservations
+    `SELECT * FROM reservations
      WHERE event_slug = ? AND status = 'active' AND email IS NOT NULL
        AND confirmation_error IS NOT NULL AND anonymized_at IS NULL
      ORDER BY id LIMIT 40`
@@ -418,7 +420,7 @@ async function resendFailed(url: URL): Promise<Response> {
     const result = await sendEmail({ to: row.email, ...content, replyTo: event.contact.email });
     updates.push(
       env.DB.prepare(
-        "UPDATE free_reservations SET confirmation_sent_at = ?, confirmation_error = ?, updated_at = datetime('now') WHERE id = ?"
+        "UPDATE reservations SET confirmation_sent_at = ?, confirmation_error = ?, updated_at = datetime('now') WHERE id = ?"
       ).bind(result.ok ? new Date().toISOString() : null, result.ok ? null : result.error, row.id)
     );
     if (result.ok) sentCount += 1;
@@ -437,9 +439,9 @@ async function exportReservations(url: URL): Promise<Response> {
   if (type === "attendees") {
     const result = await env.DB.prepare(
       `SELECT last_name, first_name, party_size,
-        (SELECT COALESCE(SUM(delta), 0) FROM free_reservation_checkins
-         WHERE reservation_id = free_reservations.id) AS checked_in
-       FROM free_reservations
+        (SELECT COALESCE(SUM(delta), 0) FROM reservation_checkins
+         WHERE reservation_id = reservations.id) AS checked_in
+       FROM reservations
        WHERE event_slug = ? AND status = 'active' AND anonymized_at IS NULL`
     )
       .bind(event.slug)
@@ -468,7 +470,7 @@ async function exportReservations(url: URL): Promise<Response> {
 
   if (type === "contacts") {
     const result = await env.DB.prepare(
-      `SELECT email, first_name, last_name, party_size, newsletter_opt_in FROM free_reservations
+      `SELECT email, first_name, last_name, party_size, newsletter_opt_in FROM reservations
        WHERE event_slug = ? AND status = 'active' AND email IS NOT NULL AND anonymized_at IS NULL`
     )
       .bind(event.slug)
@@ -497,7 +499,7 @@ async function exportReservations(url: URL): Promise<Response> {
 
   if (type === "newsletter") {
     const result = await env.DB.prepare(
-      `SELECT email, first_name, last_name, newsletter_consent_at FROM free_reservations
+      `SELECT email, first_name, last_name, newsletter_consent_at FROM reservations
        WHERE event_slug = ? AND newsletter_opt_in = 1 AND unsubscribed_at IS NULL
          AND email IS NOT NULL AND anonymized_at IS NULL`
     )
@@ -529,14 +531,14 @@ async function anonymizeReservations(url: URL): Promise<Response> {
   const eligible = `event_slug = ? AND anonymized_at IS NULL AND
     (newsletter_opt_in = 0 OR unsubscribed_at IS NOT NULL)`;
   const result = await env.DB.prepare(
-    `SELECT COUNT(*) AS count FROM free_reservations WHERE ${eligible}`
+    `SELECT COUNT(*) AS count FROM reservations WHERE ${eligible}`
   )
     .bind(event.slug)
     .first<{ count: number }>();
   const count = Number(result?.count ?? 0);
   if (url.searchParams.get("dryRun") === "1") return jsonResponse({ success: true, count });
   const anonymized = await env.DB.prepare(
-    `UPDATE free_reservations SET last_name = NULL, first_name = NULL, email = NULL,
+    `UPDATE reservations SET last_name = NULL, first_name = NULL, email = NULL,
       email_normalized = NULL, confirmation_error = NULL,
       anonymized_at = datetime('now'), updated_at = datetime('now')
      WHERE ${eligible}`
@@ -546,6 +548,28 @@ async function anonymizeReservations(url: URL): Promise<Response> {
   return jsonResponse({ success: true, anonymized: Number(anonymized.meta.changes) });
 }
 
+/** Événement visé par la requête : paramètre, corps (création) ou réservation désignée par `id`. */
+async function requestEventSlug(request: Request, url: URL): Promise<string | null> {
+  const fromQuery = url.searchParams.get("eventSlug");
+  if (fromQuery) return fromQuery;
+  const id = url.searchParams.get("id");
+  if (id !== null) {
+    if (!/^\d{1,15}$/.test(id)) return null;
+    const row = await env.DB.prepare("SELECT event_slug FROM reservations WHERE id = ?")
+      .bind(Number(id))
+      .first<{ event_slug: string }>();
+    return row?.event_slug ?? null;
+  }
+  if (request.method === "POST") {
+    const body: unknown = await request
+      .clone()
+      .json()
+      .catch(() => null);
+    return isObject(body) && typeof body.eventSlug === "string" ? body.eventSlug : null;
+  }
+  return null;
+}
+
 export async function handleReservationsAdminApi(request: Request): Promise<Response> {
   const authError = await checkAdminAuth(request);
   if (authError) return noStore(authError);
@@ -553,6 +577,15 @@ export async function handleReservationsAdminApi(request: Request): Promise<Resp
   const action = url.searchParams.get("action");
 
   try {
+    // Tout événement sans formulaire gratuit sur le site (payant, HelloAsso, saisies manuelles)
+    // est servi par le module générique, sur les mêmes tables.
+    const slug = await requestEventSlug(request, url);
+    if (slug !== null && !getFreeEvent(slug)) {
+      const event = await getReservationEvent(env.DB, slug);
+      if (!event) return jsonResponse({ error: "Événement introuvable." }, 404);
+      return noStore(await handleEventReservations(request, url, event));
+    }
+
     if (request.method === "GET" && action === "export") return await exportReservations(url);
     if (request.method === "POST" && action === "anonymize")
       return await anonymizeReservations(url);
@@ -572,16 +605,16 @@ export async function handleReservationsAdminApi(request: Request): Promise<Resp
       if (!Number.isInteger(id) || id <= 0)
         return jsonResponse({ error: "Identifiant invalide." }, 400);
       const result = await env.DB.prepare(
-        `DELETE FROM free_reservations WHERE id = ?
+        `DELETE FROM reservations WHERE id = ? AND origin <> 'helloasso'
          AND NOT EXISTS (
-           SELECT 1 FROM free_reservation_checkins
-           WHERE free_reservation_checkins.reservation_id = free_reservations.id
+           SELECT 1 FROM reservation_checkins
+           WHERE reservation_checkins.reservation_id = reservations.id
          )`
       )
         .bind(id)
         .run();
       if (!result.meta.changes) {
-        const reservation = await env.DB.prepare("SELECT id FROM free_reservations WHERE id = ?")
+        const reservation = await env.DB.prepare("SELECT id FROM reservations WHERE id = ?")
           .bind(id)
           .first<{ id: number }>();
         if (!reservation) return jsonResponse({ error: "Réservation introuvable." }, 404);

@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
@@ -7,6 +6,7 @@ import { handleReservationCheckinsApi } from "../admin/reservation-checkins";
 import { verifySession } from "../auth";
 import { RENCONTRE_HARMONIES_2026 } from "@/lib/free-events/rencontre-harmonies-2026";
 import { createD1Database } from "./d1-adapter";
+import { applyReservationMigrations } from "@/__tests__/reservation-db";
 
 vi.mock("../auth", () => ({ verifySession: vi.fn() }));
 vi.mock("@/lib/logger", () => ({
@@ -19,8 +19,7 @@ const eventSlug = "rencontre-harmonies-2026";
 
 function createDatabase(): DatabaseSync {
   const database = new DatabaseSync(":memory:");
-  database.exec(readFileSync("migrations/0015_create_free_reservations.sql", "utf8"));
-  database.exec(readFileSync("migrations/0016_create_free_reservation_checkins.sql", "utf8"));
+  applyReservationMigrations(database);
   return database;
 }
 
@@ -43,12 +42,12 @@ function addReservation(
   } = {}
 ): number {
   const idResult = database
-    .prepare("SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM free_reservations")
+    .prepare("SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM reservations")
     .get() as { next_id: number };
   const email = options.email ?? `camille-${idResult.next_id}@example.test`;
   const result = database
     .prepare(
-      `INSERT INTO free_reservations (
+      `INSERT INTO reservations (
         event_slug, last_name, first_name, email, email_normalized, party_size, interests, status,
         anonymized_at
       ) VALUES (?, 'Dupont', 'Camille', ?, ?, ?, '[]', ?, ?)`
@@ -70,7 +69,7 @@ function addCheckin(
 ): void {
   database
     .prepare(
-      `INSERT INTO free_reservation_checkins (event_slug, reservation_id, delta, op_id, operator)
+      `INSERT INTO reservation_checkins (event_slug, reservation_id, delta, op_id, operator)
        VALUES (?, ?, ?, ?, ?)`
     )
     .run(
@@ -190,7 +189,7 @@ describe("handleReservationCheckinsApi", () => {
       checkedIn: 2,
       duplicate: false,
     });
-    expect(database.prepare("SELECT operator FROM free_reservation_checkins").get()).toEqual({
+    expect(database.prepare("SELECT operator FROM reservation_checkins").get()).toEqual({
       operator: "admin@example.test",
     });
   });
@@ -203,9 +202,9 @@ describe("handleReservationCheckinsApi", () => {
     );
     expect(response.status).toBe(409);
     expect(await response.json()).toMatchObject({ conflict: "reservation", checkedIn: 1 });
-    expect(
-      database.prepare("SELECT COUNT(*) AS count FROM free_reservation_checkins").get()
-    ).toEqual({ count: 1 });
+    expect(database.prepare("SELECT COUNT(*) AS count FROM reservation_checkins").get()).toEqual({
+      count: 1,
+    });
   });
 
   it("traite un opId déjà reçu comme doublon sans recompter", async () => {
@@ -214,9 +213,9 @@ describe("handleReservationCheckinsApi", () => {
     expect((await handleReservationCheckinsApi(request("", "POST", body))).status).toBe(200);
     const response = await handleReservationCheckinsApi(request("", "POST", body));
     expect(await response.json()).toMatchObject({ success: true, checkedIn: 2, duplicate: true });
-    expect(
-      database.prepare("SELECT COUNT(*) AS count FROM free_reservation_checkins").get()
-    ).toEqual({ count: 1 });
+    expect(database.prepare("SELECT COUNT(*) AS count FROM reservation_checkins").get()).toEqual({
+      count: 1,
+    });
   });
 
   it("accepte from égal à to sans écrire et renvoie l'état courant", async () => {
@@ -226,9 +225,9 @@ describe("handleReservationCheckinsApi", () => {
       request("", "POST", reservationBody(id, 1, 1, "noop-operation"))
     );
     expect(await response.json()).toMatchObject({ success: true, checkedIn: 1, duplicate: false });
-    expect(
-      database.prepare("SELECT COUNT(*) AS count FROM free_reservation_checkins").get()
-    ).toEqual({ count: 1 });
+    expect(database.prepare("SELECT COUNT(*) AS count FROM reservation_checkins").get()).toEqual({
+      count: 1,
+    });
   });
 
   it("ne permet pas de pointer une réservation d'un autre événement", async () => {
@@ -255,9 +254,9 @@ describe("handleReservationCheckinsApi", () => {
     );
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: expect.any(String) });
-    expect(
-      database.prepare("SELECT COUNT(*) AS count FROM free_reservation_checkins").get()
-    ).toEqual({ count: 0 });
+    expect(database.prepare("SELECT COUNT(*) AS count FROM reservation_checkins").get()).toEqual({
+      count: 0,
+    });
   });
 
   it("renvoie les erreurs de validation pour opId, compteur et variation nulle", async () => {
@@ -291,9 +290,9 @@ describe("handleReservationCheckinsApi", () => {
     );
     expect(conflictResponse.status).toBe(409);
     expect(await conflictResponse.json()).toMatchObject({ conflict: "walk-in", walkIns: 1 });
-    expect(
-      database.prepare("SELECT COUNT(*) AS count FROM free_reservation_checkins").get()
-    ).toEqual({ count: 2 });
+    expect(database.prepare("SELECT COUNT(*) AS count FROM reservation_checkins").get()).toEqual({
+      count: 2,
+    });
   });
 
   it("renvoie 405 pour une méthode non prise en charge", async () => {

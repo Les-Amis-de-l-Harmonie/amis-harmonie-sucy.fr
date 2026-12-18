@@ -206,16 +206,16 @@ describe("handleAdminPresenceApi", () => {
         >;
       }>;
     };
-    expect(adminBody.members.find((member) => member.userId === 2)?.answers["42"]?.answeredBy).toEqual({
+    expect(
+      adminBody.members.find((member) => member.userId === 2)?.answers["42"]?.answeredBy
+    ).toEqual({
       name: null,
       relation: null,
       isAdmin: true,
       kind: "noProfile",
     });
     expect(adminBody.members.find((member) => member.userId === 2)?.answers["42"]?.answeredAt).toBe(
-      database
-        .prepare("SELECT updated_at FROM event_presences WHERE event_id = 42")
-        .get()
+      database.prepare("SELECT updated_at FROM event_presences WHERE event_id = 42").get()
         ?.updated_at
     );
 
@@ -289,7 +289,9 @@ describe("handleAdminPresenceApi", () => {
       parentalAuthorizationRequired: true,
       authorizationDetails: "Horaires actuels",
     });
-    expect(body.members.find((member) => member.userId === 2)?.answers["42"]?.authorization).toEqual({
+    expect(
+      body.members.find((member) => member.userId === 2)?.answers["42"]?.authorization
+    ).toEqual({
       status: "authorized",
       authorizedBy: { name: "Aurélie Parent", relation: "mère", kind: "parent", paper: false },
       authorizedAt: "2026-11-18 10:00:00",
@@ -298,7 +300,9 @@ describe("handleAdminPresenceApi", () => {
     expect(body.members.find((member) => member.userId === 4)?.answers["42"]).not.toHaveProperty(
       "authorization"
     );
-    expect(body.members.find((member) => member.userId === 5)?.answers["42"]?.authorization).toEqual({
+    expect(
+      body.members.find((member) => member.userId === 5)?.answers["42"]?.authorization
+    ).toEqual({
       status: "missing",
       authorizedBy: null,
       authorizedAt: null,

@@ -51,7 +51,7 @@ export async function handleReservationStatsApi(request: Request): Promise<Respo
       `SELECT party_size, interests, source, newsletter_opt_in, unsubscribed_at, status, origin,
         email IS NOT NULL AS has_email, confirmation_sent_at,
         confirmation_error IS NOT NULL AS has_confirmation_error, anonymized_at, created_at
-      FROM free_reservations WHERE event_slug = ?`
+      FROM reservations WHERE event_slug = ?`
     )
       .bind(event.slug)
       .all<ReservationStatsRow>();

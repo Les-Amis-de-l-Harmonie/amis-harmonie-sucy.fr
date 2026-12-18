@@ -23,8 +23,10 @@ import {
   UsersRound,
   BellRing,
   Megaphone,
+  Landmark,
 } from "lucide-react";
 import { ThemeToggle } from "@/app/components/ThemeToggle";
+import { canManageHelloAsso } from "@/lib/helloasso/access";
 import type { UserRole } from "@/db/types";
 
 interface AdminLayoutProps {
@@ -39,12 +41,15 @@ interface NavItem {
   icon: typeof LayoutDashboard;
   /** Visible seulement pour les SUPER_ADMIN (les pages vérifient aussi l'accès côté serveur). */
   superAdminOnly?: boolean;
+  /** Règle d'affichage propre à l'entrée, quand elle ne se résume pas au rôle SUPER_ADMIN. */
+  visibleFor?: (role: UserRole) => boolean;
 }
 
 const navItems: NavItem[] = [
   { href: "/admin", label: "Tableau de bord", icon: LayoutDashboard },
   { href: "/admin/events", label: "Événements", icon: Calendar },
   { href: "/admin/reservations", label: "Réservations", icon: CalendarCheck },
+  { href: "/admin/helloasso", label: "HelloAsso", icon: Landmark, visibleFor: canManageHelloAsso },
   { href: "/admin/gallery", label: "Galerie", icon: Images },
   { href: "/admin/videos", label: "Vidéos", icon: Video },
   { href: "/admin/publications", label: "Publications", icon: Instagram },
@@ -153,6 +158,7 @@ export function AdminLayout({ children, email, role }: AdminLayoutProps) {
           <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0">
             {navItems
               .filter((item) => !item.superAdminOnly || role === "SUPER_ADMIN")
+              .filter((item) => !item.visibleFor || item.visibleFor(role))
               .map((item) => {
                 const isActive =
                   currentPage === item.href ||

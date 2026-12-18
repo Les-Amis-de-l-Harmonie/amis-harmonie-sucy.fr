@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
 import { Buffer } from "node:buffer";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -7,6 +6,7 @@ import { env } from "cloudflare:workers";
 import { handleReservationsAdminApi } from "../admin/reservations";
 import { verifySession } from "../auth";
 import { createD1Database } from "./d1-adapter";
+import { applyReservationMigrations } from "@/__tests__/reservation-db";
 
 vi.mock("../auth", () => ({ verifySession: vi.fn() }));
 vi.mock("@/lib/logger", () => ({
@@ -19,8 +19,7 @@ const originalApiKey = env.RESEND_API_KEY;
 
 function createDatabase(): DatabaseSync {
   const database = new DatabaseSync(":memory:");
-  database.exec(readFileSync("migrations/0015_create_free_reservations.sql", "utf8"));
-  database.exec(readFileSync("migrations/0016_create_free_reservation_checkins.sql", "utf8"));
+  applyReservationMigrations(database);
   return database;
 }
 
@@ -50,9 +49,9 @@ function insertReservation(
   const email = input.email ?? null;
   const result = database
     .prepare(
-      `INSERT INTO free_reservations (event_slug, last_name, first_name, email, email_normalized,
-     party_size, interests, source, newsletter_opt_in, newsletter_consent_at, status, unsubscribed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO reservations (event_slug, last_name, first_name, email, email_normalized,
+     party_size, interests, source, newsletter_opt_in, newsletter_consent_at, status, unsubscribed_at, email_unique)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
     )
     .run(
       "rencontre-harmonies-2026",
@@ -128,19 +127,19 @@ describe("handleReservationsAdminApi", () => {
     });
     database
       .prepare(
-        `INSERT INTO free_reservation_checkins (event_slug, reservation_id, delta, op_id)
+        `INSERT INTO reservation_checkins (event_slug, reservation_id, delta, op_id)
          VALUES (?, ?, ?, ?)`
       )
       .run("rencontre-harmonies-2026", activeId, 2, "stats-active-op");
     database
       .prepare(
-        `INSERT INTO free_reservation_checkins (event_slug, reservation_id, delta, op_id)
+        `INSERT INTO reservation_checkins (event_slug, reservation_id, delta, op_id)
          VALUES (?, ?, ?, ?)`
       )
       .run("rencontre-harmonies-2026", cancelledId, 1, "stats-cancelled-op");
     database
       .prepare(
-        `INSERT INTO free_reservation_checkins (event_slug, reservation_id, delta, op_id)
+        `INSERT INTO reservation_checkins (event_slug, reservation_id, delta, op_id)
          VALUES (?, NULL, ?, ?)`
       )
       .run("rencontre-harmonies-2026", 3, "stats-walkin-op");
@@ -185,7 +184,7 @@ describe("handleReservationsAdminApi", () => {
       adminRequest(`?id=${id}`, "PATCH", { status: "cancelled" })
     );
     expect(response.status).toBe(200);
-    expect(database.prepare("SELECT status FROM free_reservations WHERE id = ?").get(id)).toEqual({
+    expect(database.prepare("SELECT status FROM reservations WHERE id = ?").get(id)).toEqual({
       status: "cancelled",
     });
   });
@@ -198,7 +197,7 @@ describe("handleReservationsAdminApi", () => {
     expect(response.status).toBe(200);
     expect(
       database
-        .prepare("SELECT newsletter_opt_in, unsubscribed_at FROM free_reservations WHERE id = ?")
+        .prepare("SELECT newsletter_opt_in, unsubscribed_at FROM reservations WHERE id = ?")
         .get(id)
     ).toEqual({ newsletter_opt_in: 0, unsubscribed_at: null });
 
@@ -211,7 +210,7 @@ describe("handleReservationsAdminApi", () => {
       adminRequest(`?id=${optedInId}`, "PATCH", { newsletterOptIn: false })
     );
     const optedOut = database
-      .prepare("SELECT newsletter_opt_in, unsubscribed_at FROM free_reservations WHERE id = ?")
+      .prepare("SELECT newsletter_opt_in, unsubscribed_at FROM reservations WHERE id = ?")
       .get(optedInId) as { newsletter_opt_in: number; unsubscribed_at: string | null };
     expect(optedOut.newsletter_opt_in).toBe(0);
     expect(optedOut.unsubscribed_at).not.toBeNull();
@@ -221,7 +220,7 @@ describe("handleReservationsAdminApi", () => {
     const id = insertReservation(database, { email: "anonymisee@example.test" });
     database
       .prepare(
-        "UPDATE free_reservations SET email = NULL, email_normalized = NULL, last_name = NULL, first_name = NULL, anonymized_at = datetime('now') WHERE id = ?"
+        "UPDATE reservations SET email = NULL, email_normalized = NULL, last_name = NULL, first_name = NULL, anonymized_at = datetime('now') WHERE id = ?"
       )
       .run(id);
 
@@ -250,7 +249,7 @@ describe("handleReservationsAdminApi", () => {
     );
     const body = (await response.json()) as { id: number };
     const row = database
-      .prepare("SELECT origin, email, party_size FROM free_reservations WHERE id = ?")
+      .prepare("SELECT origin, email, party_size FROM reservations WHERE id = ?")
       .get(body.id);
     expect(response.status).toBe(201);
     expect(row).toEqual({ origin: "admin", email: null, party_size: 4 });
@@ -305,7 +304,7 @@ describe("handleReservationsAdminApi", () => {
     });
     database
       .prepare(
-        `INSERT INTO free_reservation_checkins (event_slug, reservation_id, delta, op_id)
+        `INSERT INTO reservation_checkins (event_slug, reservation_id, delta, op_id)
          VALUES (?, ?, ?, ?)`
       )
       .run("rencontre-harmonies-2026", checkedInId, 2, "export-attendees-op");
@@ -362,7 +361,7 @@ describe("handleReservationsAdminApi", () => {
       newsletter: false,
     });
     database
-      .prepare("UPDATE free_reservations SET confirmation_error = 'http_422' WHERE id = ?")
+      .prepare("UPDATE reservations SET confirmation_error = 'http_422' WHERE id = ?")
       .run(firstId);
     insertReservation(database, {
       lastName: "À conserver",
@@ -374,9 +373,7 @@ describe("handleReservationsAdminApi", () => {
       adminRequest("?action=anonymize&eventSlug=rencontre-harmonies-2026&dryRun=1", "POST")
     );
     expect(await dryRun.json()).toEqual({ success: true, count: 1 });
-    expect(
-      database.prepare("SELECT email FROM free_reservations WHERE id = ?").get(firstId)
-    ).toEqual({
+    expect(database.prepare("SELECT email FROM reservations WHERE id = ?").get(firstId)).toEqual({
       email: "meme@example.test",
     });
 
@@ -386,7 +383,7 @@ describe("handleReservationsAdminApi", () => {
     expect(await actual.json()).toEqual({ success: true, anonymized: 1 });
     const anonymous = database
       .prepare(
-        "SELECT email, email_normalized, newsletter_opt_in, confirmation_error, anonymized_at FROM free_reservations WHERE id = ?"
+        "SELECT email, email_normalized, newsletter_opt_in, confirmation_error, anonymized_at FROM reservations WHERE id = ?"
       )
       .get(firstId);
     expect(anonymous).toMatchObject({
@@ -430,9 +427,7 @@ describe("handleReservationsAdminApi", () => {
     expect((await makeSameEmail()).status).toBe(201);
 
     const optedIn = database
-      .prepare(
-        "SELECT newsletter_opt_in, newsletter_consent_at FROM free_reservations WHERE email = ?"
-      )
+      .prepare("SELECT newsletter_opt_in, newsletter_consent_at FROM reservations WHERE email = ?")
       .get("consentement@example.test");
     expect(optedIn).toEqual({ newsletter_opt_in: 1, newsletter_consent_at: "2026-10-15" });
   });
@@ -465,7 +460,7 @@ describe("handleReservationsAdminApi", () => {
     const id = insertReservation(database);
     database
       .prepare(
-        `INSERT INTO free_reservation_checkins (event_slug, reservation_id, delta, op_id)
+        `INSERT INTO reservation_checkins (event_slug, reservation_id, delta, op_id)
          VALUES (?, ?, ?, ?)`
       )
       .run("rencontre-harmonies-2026", id, 1, "delete-guard-op");
@@ -476,7 +471,7 @@ describe("handleReservationsAdminApi", () => {
       error:
         "Cette réservation a déjà été pointée à l'entrée : annulez-la plutôt que de la supprimer.",
     });
-    expect(database.prepare("SELECT id FROM free_reservations WHERE id = ?").get(id)).toEqual({
+    expect(database.prepare("SELECT id FROM reservations WHERE id = ?").get(id)).toEqual({
       id,
     });
   });
@@ -485,11 +480,11 @@ describe("handleReservationsAdminApi", () => {
     insertReservation(database, { email: "unique@example.test" });
     expect(() => insertReservation(database, { email: "unique@example.test" })).toThrow(/UNIQUE/i);
     database
-      .prepare("UPDATE free_reservations SET anonymized_at = datetime('now') WHERE email = ?")
+      .prepare("UPDATE reservations SET anonymized_at = datetime('now') WHERE email = ?")
       .run("unique@example.test");
     const secondId = insertReservation(database, { email: "unique@example.test" });
     database
-      .prepare("UPDATE free_reservations SET anonymized_at = datetime('now') WHERE id = ?")
+      .prepare("UPDATE reservations SET anonymized_at = datetime('now') WHERE id = ?")
       .run(secondId);
     expect(() => insertReservation(database, { email: "unique@example.test" })).not.toThrow();
   });

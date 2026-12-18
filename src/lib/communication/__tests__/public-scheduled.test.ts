@@ -11,7 +11,8 @@ import {
 import { shouldCachePath } from "@/lib/cache";
 import { freezeWave } from "../freeze";
 import { COMM_ORIGIN } from "../links";
-import { CAMPAIGNS_CRON, PRESENCE_CRON, routeScheduled } from "../scheduled";
+import { CAMPAIGNS_CRON,
+  HELLOASSO_SYNC_CRON, PRESENCE_CRON, routeScheduled } from "../scheduled";
 import { inWindow, parisTime } from "../time";
 import { newToken } from "../tokens";
 import { NOW, database } from "./db";
@@ -51,9 +52,9 @@ function checkHeaders(response: Response) {
 describe("liens publics de communication", () => {
   it("accepte un POST RFC 8058 sans corps et sans cookie, désinscrit en une fois et reste idempotent", async () => {
     const token = String(f.get("SELECT unsub_token FROM comm_sends")?.unsub_token);
-    f.exec(`INSERT INTO free_reservations (event_slug,email_normalized,party_size,newsletter_opt_in)
+    f.exec(`INSERT INTO reservations (event_slug,email_normalized,party_size,newsletter_opt_in)
       VALUES ('concert','a@example.test',1,1)`);
-    f.exec(`INSERT INTO free_reservations (event_slug,email_normalized,party_size,newsletter_opt_in,updated_at)
+    f.exec(`INSERT INTO reservations (event_slug,email_normalized,party_size,newsletter_opt_in,updated_at)
       VALUES ('autre-concert','a@example.test',1,0,'2026-01-01 12:00:00')`);
     for (const body of [undefined, "List-Unsubscribe=One-Click"]) {
       const response = await handleCampaignUnsubscribe(
@@ -71,7 +72,7 @@ describe("liens publics de communication", () => {
     ).not.toBeNull();
     expect(
       f.get(
-        "SELECT newsletter_opt_in,unsubscribed_at,updated_at FROM free_reservations WHERE event_slug='concert'"
+        "SELECT newsletter_opt_in,unsubscribed_at,updated_at FROM reservations WHERE event_slug='concert'"
       )
     ).toMatchObject({
       newsletter_opt_in: 0,
@@ -80,7 +81,7 @@ describe("liens publics de communication", () => {
     });
     expect(
       f.get(
-        "SELECT newsletter_opt_in,unsubscribed_at,updated_at FROM free_reservations WHERE event_slug='autre-concert'"
+        "SELECT newsletter_opt_in,unsubscribed_at,updated_at FROM reservations WHERE event_slug='autre-concert'"
       )
     ).toEqual({ newsletter_opt_in: 0, unsubscribed_at: null, updated_at: "2026-01-01 12:00:00" });
   });
@@ -218,7 +219,25 @@ describe("routage des crons et heure de Paris", () => {
     const contents = config.match(/"crons"\s*:\s*\[([^\]]*)\]/)?.[1] ?? "";
     const crons = Array.from(contents.matchAll(/"([^"]+)"/g), (match) => match[1]);
     expect(crons).toContain(PRESENCE_CRON);
-    expect(crons.every((cron) => cron === PRESENCE_CRON || cron === CAMPAIGNS_CRON)).toBe(true);
+    expect(
+      crons.every((cron) => [PRESENCE_CRON, CAMPAIGNS_CRON, HELLOASSO_SYNC_CRON].includes(cron))
+    ).toBe(true);
+  });
+
+  it("lance la lecture HelloAsso sur son expression, et elle seule", async () => {
+    const presence = vi.fn().mockResolvedValue(null);
+    const communication = vi.fn().mockResolvedValue(null);
+    const helloasso = vi.fn().mockResolvedValue(null);
+    await routeScheduled(HELLOASSO_SYNC_CRON, presence, communication, helloasso);
+    await routeScheduled(PRESENCE_CRON, presence, communication, helloasso);
+    await routeScheduled(CAMPAIGNS_CRON, presence, communication, helloasso);
+    expect(helloasso).toHaveBeenCalledTimes(1);
+    expect(presence).toHaveBeenCalledTimes(1);
+    expect(communication).toHaveBeenCalledTimes(1);
+    helloasso.mockRejectedValueOnce(new Error("panne"));
+    await expect(
+      routeScheduled(HELLOASSO_SYNC_CRON, presence, communication, helloasso)
+    ).resolves.toBeUndefined();
   });
 
   it("applique l’heure légale de Paris, y compris la nuit et le changement d’heure", () => {

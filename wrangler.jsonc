@@ -11,7 +11,7 @@
   "routes": [{ "pattern": "amis-harmonie-sucy.fr", "custom_domain": true }],
 
   "triggers": {
-    "crons": ["0 9 * * *", "*/5 * * * *"],
+    "crons": ["0 9 * * *", "*/5 * * * *", "*/10 * * * *"],
   },
 
   "assets": {
@@ -54,5 +54,8 @@
     "RATE_LIMIT_RESERVATION_MAX": "20",
     "RATE_LIMIT_GUESTBOOK_MAX": "3",
     "RATE_LIMIT_UPLOAD_MAX": "10",
+    // Lecture de l'API HelloAsso (docs/reservations-helloasso.md). Secrets à part :
+    // HELLOASSO_CLIENT_ID, HELLOASSO_CLIENT_SECRET, HELLOASSO_TOKEN_KEY.
+    "HELLOASSO_ORGANIZATION_SLUG": "les-amis-de-l-harmonie",
   },
 }

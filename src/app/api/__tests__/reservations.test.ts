@@ -1,10 +1,10 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { handleReservationSubmission } from "../reservations";
 import { logger } from "@/lib/logger";
+import { applyReservationMigrations } from "@/__tests__/reservation-db";
 
 vi.mock("@/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
@@ -53,8 +53,7 @@ function createD1Database(database: DatabaseSync): { prepare: (sql: string) => S
 
 function createDatabase(): DatabaseSync {
   const database = new DatabaseSync(":memory:");
-  const migration = readFileSync("migrations/0015_create_free_reservations.sql", "utf8");
-  database.exec(migration);
+  applyReservationMigrations(database);
   return database;
 }
 
@@ -107,7 +106,7 @@ describe("handleReservationSubmission", () => {
 
   it("enregistre la réservation et envoie une confirmation avec l'adresse de réponse", async () => {
     const response = await handleReservationSubmission(request(validReservation()));
-    const row = database.prepare("SELECT * FROM free_reservations").get() as {
+    const row = database.prepare("SELECT * FROM reservations").get() as {
       email_normalized: string;
       newsletter_opt_in: number;
       consent_text_version: string;
@@ -127,6 +126,20 @@ describe("handleReservationSubmission", () => {
     expect(emailPayload.reply_to).toBe("contact@amis-harmonie-sucy.fr");
   });
 
+  it("attribue à une nouvelle réservation le premier tarif actif de l'événement", async () => {
+    await handleReservationSubmission(request(validReservation()));
+    const row = database
+      .prepare("SELECT rate_id, rate_label FROM reservations WHERE email_normalized = ?")
+      .get("camille@example.test") as { rate_id: number | null; rate_label: string | null };
+    expect(row.rate_label).toBe("Entrée gratuite");
+    const expectedRate = database
+      .prepare(
+        "SELECT id FROM reservation_rates WHERE event_slug = 'rencontre-harmonies-2026' AND active = 1 ORDER BY sort_order, id LIMIT 1"
+      )
+      .get() as { id: number };
+    expect(row.rate_id).toBe(expectedRate.id);
+  });
+
   it.each([
     [{ partySize: 0 }, "partySize"],
     [{ partySize: 11 }, "partySize"],
@@ -137,7 +150,7 @@ describe("handleReservationSubmission", () => {
     const body = (await response.json()) as { fields: Record<string, string> };
     expect(response.status).toBe(400);
     expect(body.fields[field]).toBeTruthy();
-    expect(database.prepare("SELECT COUNT(*) AS count FROM free_reservations").get()).toEqual({
+    expect(database.prepare("SELECT COUNT(*) AS count FROM reservations").get()).toEqual({
       count: 0,
     });
   });
@@ -162,7 +175,7 @@ describe("handleReservationSubmission", () => {
   it("réactive une réservation annulée en remplaçant ses données", async () => {
     database
       .prepare(
-        `INSERT INTO free_reservations (event_slug, last_name, first_name, email, email_normalized,
+        `INSERT INTO reservations (event_slug, last_name, first_name, email, email_normalized,
        party_size, status) VALUES (?, ?, ?, ?, ?, ?, 'cancelled')`
       )
       .run(
@@ -174,12 +187,10 @@ describe("handleReservationSubmission", () => {
         1
       );
     const response = await handleReservationSubmission(request(validReservation({ partySize: 3 })));
-    const row = database
-      .prepare("SELECT status, last_name, party_size FROM free_reservations")
-      .get();
+    const row = database.prepare("SELECT status, last_name, party_size FROM reservations").get();
     expect(response.status).toBe(201);
     expect(row).toEqual({ status: "active", last_name: "Dupont", party_size: 3 });
-    expect(database.prepare("SELECT COUNT(*) AS count FROM free_reservations").get()).toEqual({
+    expect(database.prepare("SELECT COUNT(*) AS count FROM reservations").get()).toEqual({
       count: 1,
     });
   });
@@ -190,7 +201,7 @@ describe("handleReservationSubmission", () => {
     );
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ success: true, partySize: 2 });
-    expect(database.prepare("SELECT COUNT(*) AS count FROM free_reservations").get()).toEqual({
+    expect(database.prepare("SELECT COUNT(*) AS count FROM reservations").get()).toEqual({
       count: 0,
     });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -206,7 +217,7 @@ describe("handleReservationSubmission", () => {
   it("conserve la réservation même si Resend échoue", async () => {
     fetchMock.mockResolvedValueOnce(new Response("contenu privé", { status: 422 }));
     const response = await handleReservationSubmission(request(validReservation()));
-    const row = database.prepare("SELECT confirmation_error FROM free_reservations").get() as {
+    const row = database.prepare("SELECT confirmation_error FROM reservations").get() as {
       confirmation_error: string;
     };
     expect(response.status).toBe(201);

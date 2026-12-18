@@ -191,7 +191,9 @@ describe("règles de profil des comptes responsables", () => {
       image_consent: 1,
     });
     expect(
-      database.prepare("SELECT count(*) AS count FROM guardian_image_consents WHERE child_user_id = 8").get()
+      database
+        .prepare("SELECT count(*) AS count FROM guardian_image_consents WHERE child_user_id = 8")
+        .get()
     ).toEqual({ count: 0 });
   });
 
@@ -233,7 +235,12 @@ describe("règles de profil des comptes responsables", () => {
         linked: boolean;
         effective: number | null;
         mine: number | null;
-        guardians: Array<{ name: string; relation: string | null; consent: number | null; isYou: boolean }>;
+        guardians: Array<{
+          name: string;
+          relation: string | null;
+          consent: number | null;
+          isYou: boolean;
+        }>;
       };
     };
     expect(profile.imageConsentDetail).toEqual({

@@ -14,7 +14,9 @@ import { NotificationsAdminClient } from "./NotificationsAdmin";
 import { InsuranceAdminClient } from "./InsuranceAdmin";
 import { PresenceAdminClient } from "./PresenceAdmin";
 import { FamiliesAdminClient } from "./FamiliesAdmin";
-import { ReservationsAdminClient, ReservationsPrintClient } from "./ReservationsAdmin";
+import { ReservationsPrintClient } from "./ReservationsAdmin";
+import { ReservationsHubClient } from "./ReservationsHub";
+import { HelloAssoAdminClient } from "./HelloAssoAdmin";
 import { ReservationsCheckinClient } from "./ReservationsCheckin";
 
 import { CommunicationShell } from "./communication/CommunicationShell";
@@ -151,7 +153,28 @@ export function AdminNotificationsPage({ email, role }: AdminPageProps) {
 export function AdminReservationsPage({ email, role }: AdminPageProps) {
   return (
     <AdminLayout email={email} role={role}>
-      <ReservationsAdminClient />
+      <ReservationsHubClient />
+    </AdminLayout>
+  );
+}
+
+/** HelloAsso : synchronisation et comptabilité. Accès décidé par `canManageHelloAsso`. */
+export function AdminHelloAssoPage({
+  email,
+  role,
+  allowed,
+}: AdminPageProps & { allowed: boolean }) {
+  return (
+    <AdminLayout email={email} role={role}>
+      {allowed ? (
+        <HelloAssoAdminClient />
+      ) : (
+        <Card className="mx-auto max-w-xl">
+          <CardContent className="p-6 text-sm text-muted-foreground">
+            Accès réservé : cette page est ouverte aux super-administrateurs.
+          </CardContent>
+        </Card>
+      )}
     </AdminLayout>
   );
 }

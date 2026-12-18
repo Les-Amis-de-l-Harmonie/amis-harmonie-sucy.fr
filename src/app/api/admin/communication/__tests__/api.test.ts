@@ -455,25 +455,25 @@ describe("API admin Communication", () => {
     const event = "rencontre-harmonies-2026";
     const rs = Number(
       f.exec(
-        `INSERT INTO free_reservations (event_slug,email_normalized,party_size,newsletter_opt_in,newsletter_consent_at,consent_text_version)
+        `INSERT INTO reservations (event_slug,email_normalized,party_size,newsletter_opt_in,newsletter_consent_at,consent_text_version)
       VALUES (?,'presence@example.test',1,1,?,'v1')`,
         event,
         AT
       ).lastInsertRowid
     );
     f.exec(
-      "INSERT INTO free_reservation_checkins (event_slug,reservation_id,delta,op_id) VALUES (?,?,1,'pointage-fictif')",
+      "INSERT INTO reservation_checkins (event_slug,reservation_id,delta,op_id) VALUES (?,?,1,'pointage-fictif')",
       event,
       rs
     );
     f.exec(
-      `INSERT INTO free_reservations (event_slug,email_normalized,party_size,newsletter_opt_in,newsletter_consent_at,consent_text_version)
+      `INSERT INTO reservations (event_slug,email_normalized,party_size,newsletter_opt_in,newsletter_consent_at,consent_text_version)
       VALUES (?,'reservation@example.test',1,1,?,'v1')`,
       event,
       AT
     );
     const withdrawn = f.contact("retrait@example.test");
-    f.exec(`INSERT INTO free_reservations (event_slug,email_normalized,party_size,status,unsubscribed_at)
+    f.exec(`INSERT INTO reservations (event_slug,email_normalized,party_size,status,unsubscribed_at)
       VALUES ('une-autre-edition','retrait@example.test',1,'cancelled','2027-01-20T12:00:00.000Z')`);
     expect(await call("POST", "/sync-reservations?dryRun=1")).toMatchObject({
       status: 200,

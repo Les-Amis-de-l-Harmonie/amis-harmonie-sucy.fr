@@ -430,6 +430,19 @@ const CheckinRow = memo(function CheckinRow({
           <span className="max-w-full truncate text-xs text-muted-foreground">
             {masked ?? "Pas d'e-mail"}
           </span>
+          {r.rateLabel ? (
+            <span className="max-w-full truncate text-xs text-muted-foreground">{r.rateLabel}</span>
+          ) : null}
+          {r.requesterName ? (
+            <span className="max-w-full truncate text-xs text-muted-foreground">
+              Réservé par {r.requesterName}
+            </span>
+          ) : null}
+          {r.paymentDue && !cancelled ? (
+            <span className="rounded-md bg-warning/20 px-1.5 py-0.5 text-xs font-semibold text-warning">
+              À encaisser
+            </span>
+          ) : null}
           {cancelled && (
             <span className="inline-flex items-center gap-1 rounded-md bg-destructive/15 px-1.5 py-0.5 text-xs font-semibold text-destructive">
               <Ban className="h-3 w-3" aria-hidden="true" />

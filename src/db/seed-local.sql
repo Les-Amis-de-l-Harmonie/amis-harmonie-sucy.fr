@@ -136,3 +136,12 @@ INSERT OR IGNORE INTO sessions (session_id, user_id, expires_at)
 VALUES
   ('dev-musician-session', 2, '2030-01-01 00:00:00'),
   ('dev-admin-session', 1, '2030-01-01 00:00:00');
+
+-- Réservations génériques et HelloAsso (migration 0027) : un super-administrateur fictif pour
+-- ouvrir /admin/helloasso en local (cookie `admin_session=dev-superadmin-session`).
+-- Les commandes viennent de l'API simulée : `node scripts/helloasso-mock.mjs`.
+INSERT OR IGNORE INTO users (id, email, role, is_active, created_at)
+VALUES (90, 'super.admin@exemple.invalid', 'SUPER_ADMIN', 1, '2026-08-01 09:00:00');
+
+INSERT OR IGNORE INTO sessions (session_id, user_id, expires_at)
+VALUES ('dev-superadmin-session', 90, '2030-01-01 00:00:00');
