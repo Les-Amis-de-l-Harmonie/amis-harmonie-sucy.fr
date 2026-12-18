@@ -179,3 +179,18 @@ describe("gel des vagues", () => {
     expect(f.count("comm_links")).toBe(0);
   });
 });
+
+describe("ordre d’envoi", () => {
+  it("insère les destinataires par priorité de variante, puis par ancienneté du contact", async () => {
+    f.exec("UPDATE comm_variants SET priority=2");
+    f.variant(campaign, 1, { tagsAll: ["proche"] });
+    f.contact("a@example.test");
+    f.contact("b@example.test", ["proche"]);
+    f.contact("c@example.test");
+    f.contact("d@example.test", ["proche"]);
+    await freezeWave(f.db, wave, 1, NOW);
+    expect(
+      f.all("SELECT email_normalized AS e FROM comm_sends ORDER BY id").map((row) => row.e)
+    ).toEqual(["b@example.test", "d@example.test", "a@example.test", "c@example.test"]);
+  });
+});

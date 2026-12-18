@@ -109,7 +109,8 @@ export async function freezeWave(
         wave.kind === "principale"
           ? `NOT EXISTS (SELECT 1 FROM (${primaryRecipients}) p WHERE p.email_normalized = c.email_normalized)`
           : `EXISTS (SELECT 1 FROM comm_sends WHERE wave_id = ? AND status = 'accepted' AND email_normalized = c.email_normalized)`
-      }`
+      }
+      ORDER BY c.id`
       )
       .bind(
         wave.campaign_id,
@@ -189,6 +190,10 @@ export async function freezeWave(
   });
   if (!recipients.length)
     throw new CommUserError(409, "Aucun destinataire éligible pour cette vague.");
+  // Ordre d'envoi = ordre d'insertion : variantes par priorité (les publics les plus proches
+  // d'abord, meilleur pour la délivrabilité), puis contacts par ancienneté (tri stable).
+  const rank = new Map(versions.map((version, index) => [version.variantId, index]));
+  recipients.sort((a, b) => (rank.get(a.variantId) ?? 0) - (rank.get(b.variantId) ?? 0));
   const hash = await frozenHash({
     waveId,
     kind: wave.kind,
@@ -281,7 +286,7 @@ export async function freezeWave(
        SELECT ?1,v.id,j.value->>'contactId',j.value->>'email',
          j.value->>'unsubToken',j.value->>'openToken',?11,?11
        FROM json_each(?9) j JOIN comm_wave_versions v ON v.wave_id = ?1 AND v.variant_id = j.value->>'variantId'
-       WHERE ${guard}`
+       WHERE ${guard} ORDER BY j.key`
       )
       .bind(...args, at),
     db

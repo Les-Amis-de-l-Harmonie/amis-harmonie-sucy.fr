@@ -268,7 +268,9 @@ Résolution manuelle : deux issues, `accepted` (trouvé dans Envoyés) ou `pendi
 avec contrôle `changes = 1`. Approuver reçoit `{ frozenHash }` vu par l'opérateur ; l'essai
 enregistre l'empreinte relevée à son lancement. Gel = un seul `db.batch` : chaque insertion
 `INSERT … SELECT … FROM json_each(?) WHERE EXISTS (vague encore draft)`, `UPDATE` de la vague en
-dernier. Dégel seulement depuis `frozen/tested/approved`. Modifier une variante, un segment, un lien
+dernier. Les destinataires sont insérés par priorité de variante, puis par `comm_contacts.id` :
+c'est l'ordre d'envoi (décision du 18/12/2026, les publics les plus proches partent d'abord).
+L'empreinte trie les destinataires, elle ne dépend donc pas de cet ordre. Dégel seulement depuis `frozen/tested/approved`. Modifier une variante, un segment, un lien
 ou un horaire invalide dans le même batch les vagues `frozen/tested/approved` concernées (⇒ `draft`,
 lignes figées supprimées). Aucun `UPDATE` sur les tables figées hors colonnes d'état de `comm_sends`.
 `cancelled` : `pending` ⇒ `excluded` (`wave_cancelled`). Expirations à chaque passage.
