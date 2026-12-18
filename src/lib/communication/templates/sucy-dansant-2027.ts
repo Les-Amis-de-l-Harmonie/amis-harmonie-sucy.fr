@@ -24,27 +24,7 @@ const links: TemplateInfo["links"] = [
     label: "Vidéo du Thé Dansant 2026",
     defaultUrl: "https://www.youtube.com/watch?v=8s0ZlxZ2RVM",
   },
-  {
-    key: "site_signature",
-    label: "Site de l’association (signature)",
-    defaultUrl: "https://www.amis-harmonie-sucy.fr",
-  },
-  {
-    key: "youtube",
-    label: "YouTube",
-    defaultUrl: "https://www.youtube.com/@HarmonieMunicipaledeSucy",
-  },
-  {
-    key: "instagram",
-    label: "Instagram",
-    defaultUrl: "https://www.instagram.com/harmoniemunicipaledesucy/",
-  },
-  {
-    key: "facebook",
-    label: "Facebook",
-    defaultUrl: "https://www.facebook.com/HarmonieMunicipaleDeSucy/",
-  },
-  { key: "site", label: "Site de l’association (pied de page)", defaultUrl: site },
+  { key: "site", label: "Site de l’association", defaultUrl: site },
 ];
 
 interface Variant {
@@ -73,7 +53,7 @@ Merci d’être venus !
 
 Chères amies, chers amis,
 
-Un mois déjà depuis la Rencontre d’Harmonies du 14 novembre ! De ma place parmi les saxophones, je garde surtout le souvenir du final : 80 musiciens réunis sur scène et, en face de nous, une salle presque pleine.
+Un mois déjà depuis la Rencontre d’Harmonies du 14 novembre ! Nous gardons surtout le souvenir du final : 80 musiciens réunis sur scène et, en face de nous, une salle presque pleine.
 
 Au nom des musiciens de Sucy et de Villecresnes, des élèves du conservatoire et des bénévoles, merci pour votre accueil et vos applaudissements. Ils ont fait de ce samedi un très beau souvenir pour nous tous.`,
     heading: "Même salle, cette fois on danse !",
@@ -96,7 +76,7 @@ Merci de votre inscription !
 
 Chères amies, chers amis,
 
-Un mois déjà depuis la Rencontre d’Harmonies du 14 novembre ! Merci de vous y être inscrits. De ma place parmi les saxophones, je garde surtout le souvenir du final : 80 musiciens réunis sur scène et, en face de nous, une salle presque pleine.
+Un mois déjà depuis la Rencontre d’Harmonies du 14 novembre ! Merci de vous y être inscrits. Nous gardons surtout le souvenir du final : 80 musiciens réunis sur scène et, en face de nous, une salle presque pleine.
 
 Au nom des musiciens de Sucy et de Villecresnes, des élèves du conservatoire et des bénévoles, merci pour votre intérêt. Que vous ayez pu venir ou non ce jour-là, nous serions heureux de vous retrouver très bientôt.`,
     heading: "Même salle, cette fois on danse !",
@@ -118,7 +98,7 @@ Au nom des musiciens de Sucy et de Villecresnes, des élèves du conservatoire e
     lead: "Et si on se retrouvait ailleurs que dans les rangs du public ?",
     paragraphs: [
       "Vous faites ou avez fait partie des Amis de l’Harmonie. Merci pour les coups de main, les encouragements et le soutien que vous nous avez apportés au fil des saisons.",
-      "Le 31 janvier, j’aimerais vous retrouver à notre thé dansant. Nous serons 40 à jouer pour vous et le duo ProviDanse guidera les danses en ligne. À la pause, on aura le temps de bavarder autour d’une pâtisserie !",
+      "Le 31 janvier, nous aimerions vous retrouver à notre thé dansant. Nous serons 40 à jouer pour vous et le duo ProviDanse guidera les danses en ligne. À la pause, on aura le temps de bavarder autour d’une pâtisserie !",
     ],
     callout: "Adhésion 2026-2027 à jour ? Votre place est à 15 €.",
     closing: "Au plaisir de vous revoir, quelle que soit votre saison d’adhésion !",
@@ -190,11 +170,11 @@ const linkLine = (key: string): string => {
   return `${link.label} : ${linkMarker(key)}`;
 };
 
-const signature = `Pour toute l’équipe des Amis de l’Harmonie,
-Maxime Leduc, président
+const signature = `L’équipe des Amis de l’Harmonie
+
 Les Amis de l’Harmonie de Sucy-en-Brie · 14 rue du Clos de Pacy, 94370 Sucy-en-Brie
-Téléphone : 07 83 51 17 41 · contact@amis-harmonie-sucy.fr
-${["site_signature", "youtube", "instagram", "facebook", "site"].map(linkLine).join("\n")}`;
+${linkLine("site")}
+contact@amis-harmonie-sucy.fr`;
 
 export const sucyDansant2027 = variants.map((variant) => {
   const info: TemplateInfo = {
