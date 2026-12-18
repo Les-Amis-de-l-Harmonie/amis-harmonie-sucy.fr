@@ -286,3 +286,36 @@ free_reservations WHERE unsubscribed_at IS NOT NULL)`.
    par agrégats avec HelloAsso et la feuille, puis activation de la lecture automatique.
 8. Période en parallèle avec Activepieces ; son arrêt, et la suppression ultérieure des tables
    `free_*`, restent des décisions séparées.
+
+## 10. Codes promo HelloAsso (migration 0028)
+
+**Ce que donne l'API.** Dans la liste des commandes, chaque article porte `discount` :
+`code` (le code promo appliqué à l'article, peut être nul) et `amount` (réduction en centimes),
+en plus de `amount` (prix payé, après réduction) et `initialAmount` (prix avant réduction).
+La commande ne porte que le total (`amount.discount`), sans le nom du code. Référence : schéma
+`HelloAsso.Api.V5.Common.Models.Statistics.ItemDiscount` de
+<https://dev.helloasso.com/reference/get_organizations-organizationslug-orders>.
+
+**Stockage (ajouts de colonnes seulement).** `helloasso_items.discount_code` et
+`discount_cents` ; `reservations.initial_price_cents` (prix avant réduction, nul pour une saisie
+manuelle) et `reservations.discount_code`. `unit_price_cents` reste le prix réellement payé :
+les recettes ne changent pas. La migration remplit tout de suite le prix initial des
+réservations déjà lues (il était déjà en base) ; le **nom du code** arrive à la relecture
+complète suivante (automatique sous 24 h, ou « Tout relire »), car le contenu enregistré de
+chaque commande change et elle est donc réécrite.
+
+**Affichage.** Fiche d'une réservation HelloAsso : prix initial, réduction, prix payé, code.
+Liste : « 20 € au lieu de 25 € » et le code ; la recherche trouve un code. Tableau de bord :
+« Par tarif » indique les places à prix réduit et le total de leurs réductions ; un bloc
+« Réductions et codes promo » donne par code le nombre de billets et le total des réductions
+(réservations non annulées). Export CSV des réservations : colonnes « Prix initial », « Réduction »,
+« Code promo » ; export du bilan : ligne « Réductions accordées » (information, déjà déduite des
+entrées).
+
+**Limite.** Si HelloAsso renvoie une réduction sans code (`discount.code` nul), le site affiche
+« Réduction sans code ».
+
+**Mise en production** : `npx wrangler d1 migrations apply amis-harmonie-db --remote` (0028),
+puis fusion et `npm run release`, puis « Tout relire depuis HelloAsso » (ou attendre la relecture
+quotidienne). La migration peut précéder le déploiement sans risque : l'ancien code ignore les
+nouvelles colonnes.

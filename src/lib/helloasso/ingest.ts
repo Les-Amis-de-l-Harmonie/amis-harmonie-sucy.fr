@@ -6,6 +6,9 @@ import { isHelloAssoFormType } from "./types";
  * identifiant HelloAsso, et une ligne n'est réécrite que si son contenu a changé
  * (`content_hash`). Relire dix fois les mêmes commandes ne change rien.
  *
+ * Le hachage porte sur tout le contenu normalisé : ajouter un champ lu (ex. le code promo)
+ * change le hachage de chaque commande, que la relecture complète suivante réécrit donc une fois.
+ *
  * Données personnelles : ni adresse postale, ni date de naissance, ni charge brute.
  */
 
@@ -62,6 +65,8 @@ interface NormalizedItem {
   customFields: Array<{ name: string; answer: string }>;
   qrCode: string | null;
   tierDescription: string | null;
+  discountCode: string | null;
+  discountCents: number;
 }
 
 interface NormalizedOrder {
@@ -174,6 +179,8 @@ export function normalizeOrder(order: HaOrder): NormalizedOrder | null {
       customFields: customFields(item.customFields),
       qrCode: text(item.qrCode, 300),
       tierDescription: text(item.tierDescription, 500),
+      discountCode: text(item.discount?.code, 100),
+      discountCents: Math.max(0, cents(item.discount?.amount)),
     });
   }
   items.sort((a, b) => a.id - b.id);
@@ -387,8 +394,8 @@ export async function ingestOrders(
             `INSERT INTO helloasso_items (
               id, order_id, name, tier_id, type, state, amount_cents, initial_amount_cents,
               price_category, first_name, last_name, custom_fields, qr_code, tier_description,
-              synced_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              discount_code, discount_cents, synced_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
               order_id = excluded.order_id, name = excluded.name, tier_id = excluded.tier_id,
               type = excluded.type, state = excluded.state, amount_cents = excluded.amount_cents,
@@ -396,6 +403,7 @@ export async function ingestOrders(
               price_category = excluded.price_category, first_name = excluded.first_name,
               last_name = excluded.last_name, custom_fields = excluded.custom_fields,
               qr_code = excluded.qr_code, tier_description = excluded.tier_description,
+              discount_code = excluded.discount_code, discount_cents = excluded.discount_cents,
               synced_at = excluded.synced_at`
           )
           .bind(
@@ -413,6 +421,8 @@ export async function ingestOrders(
             JSON.stringify(item.customFields),
             item.qrCode,
             item.tierDescription,
+            item.discountCode,
+            item.discountCents,
             now
           )
       );

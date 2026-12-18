@@ -48,6 +48,8 @@ interface ItemRow {
   first_name: string | null;
   last_name: string | null;
   custom_fields: string;
+  discount_code: string | null;
+  discount_cents: number;
 }
 
 interface RateRow {
@@ -72,6 +74,8 @@ interface ExistingReservation {
   rate_id: number | null;
   rate_label: string | null;
   unit_price_cents: number;
+  initial_price_cents: number | null;
+  discount_code: string | null;
   status: string;
   payment_status: string;
   status_locked: number;
@@ -227,7 +231,7 @@ export async function deriveReservationsForOrders(
       db,
       (marks) =>
         `SELECT id, order_id, name, tier_id, type, state, amount_cents, initial_amount_cents,
-           first_name, last_name, custom_fields
+           first_name, last_name, custom_fields, discount_code, discount_cents
          FROM helloasso_items WHERE order_id IN (${marks}) ORDER BY id`,
       linkedIds
     ),
@@ -250,7 +254,8 @@ export async function deriveReservationsForOrders(
       (marks) =>
         `SELECT id, helloasso_item_id, event_slug, last_name, first_name, email, phone,
            partner_association, dance_club, requester_name, rate_id, rate_label,
-           unit_price_cents, status, payment_status, status_locked, reserved_at,
+           unit_price_cents, initial_price_cents, discount_code, status, payment_status,
+           status_locked, reserved_at,
            helloasso_order_id, anonymized_at
          FROM reservations WHERE helloasso_order_id IN (${marks})`,
       linkedIds
@@ -346,6 +351,11 @@ export async function deriveReservationsForOrders(
       rate_id: rate.id,
       rate_label: item.name ?? rate.label,
       unit_price_cents: item.amount_cents,
+      // Prix avant réduction : celui de HelloAsso, sinon prix payé + réduction annoncée.
+      initial_price_cents:
+        item.initial_amount_cents ??
+        (item.discount_cents > 0 ? item.amount_cents + item.discount_cents : null),
+      discount_code: item.discount_code,
       // Paiement jamais abouti sur une réservation déjà créée : elle est annulée, non payée.
       status: state?.status ?? "cancelled",
       payment_status: state?.paymentStatus ?? "unpaid",
@@ -359,8 +369,9 @@ export async function deriveReservationsForOrders(
             event_slug, last_name, first_name, email, email_normalized, party_size, status, origin,
             payment_status, payment_means, rate_id, rate_label, unit_price_cents, requester_name,
             phone, partner_association, dance_club, helloasso_item_id, helloasso_order_id,
-            reserved_at
-          ) VALUES (?, ?, ?, ?, ?, 1, ?, 'helloasso', ?, 'helloasso', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            reserved_at, initial_price_cents, discount_code
+          ) VALUES (?, ?, ?, ?, ?, 1, ?, 'helloasso', ?, 'helloasso', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+            ?, ?)
           ON CONFLICT(helloasso_item_id) WHERE helloasso_item_id IS NOT NULL DO NOTHING`
         )
         .bind(
@@ -380,7 +391,9 @@ export async function deriveReservationsForOrders(
           desired.dance_club,
           item.id,
           order.id,
-          desired.reserved_at
+          desired.reserved_at,
+          desired.initial_price_cents,
+          desired.discount_code
         )
         .run();
       result.created += 1;
@@ -400,7 +413,8 @@ export async function deriveReservationsForOrders(
         `UPDATE reservations SET event_slug = ?, last_name = ?, first_name = ?, email = ?,
            email_normalized = ?, phone = ?, partner_association = ?, dance_club = ?,
            requester_name = ?, rate_id = ?, rate_label = ?, unit_price_cents = ?, status = ?,
-           payment_status = ?, reserved_at = ?, updated_at = datetime('now')
+           payment_status = ?, reserved_at = ?, initial_price_cents = ?, discount_code = ?,
+           updated_at = datetime('now')
          WHERE id = ?`
       )
       .bind(
@@ -419,6 +433,8 @@ export async function deriveReservationsForOrders(
         desired.status,
         desired.payment_status,
         desired.reserved_at,
+        desired.initial_price_cents,
+        desired.discount_code,
         current.id
       )
       .run();

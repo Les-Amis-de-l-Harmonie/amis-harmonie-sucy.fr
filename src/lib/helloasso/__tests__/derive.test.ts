@@ -274,6 +274,125 @@ describe("deriveReservationsForOrders", () => {
     expect(row).toMatchObject({ rate_label: "Adulte (modifié)" });
   });
 
+  it("reçoit le prix initial fourni par HelloAsso, le code promo et le prix payé", async () => {
+    await ingestAndDerive(
+      db,
+      makeOrder({
+        items: [
+          {
+            id: 6001,
+            name: "Adulte",
+            tierId: 21,
+            type: "Registration",
+            state: "Processed",
+            amount: 1200,
+            initialAmount: 1500,
+            user: { firstName: "Camille", lastName: "Martin" },
+            discount: { code: "PROMO10", amount: 300 },
+          },
+        ],
+      })
+    );
+    const row = database
+      .prepare(
+        "SELECT unit_price_cents, initial_price_cents, discount_code FROM reservations WHERE helloasso_item_id = 6001"
+      )
+      .get();
+    expect(row).toEqual({
+      unit_price_cents: 1200,
+      initial_price_cents: 1500,
+      discount_code: "PROMO10",
+    });
+  });
+
+  it("sans prix initial fourni par HelloAsso, le prix initial se déduit du prix payé et de la réduction", async () => {
+    await ingestAndDerive(
+      db,
+      makeOrder({
+        items: [
+          {
+            id: 6001,
+            name: "Adulte",
+            tierId: 21,
+            type: "Registration",
+            state: "Processed",
+            amount: 1200,
+            initialAmount: null,
+            user: { firstName: "Camille", lastName: "Martin" },
+            discount: { code: "PROMO10", amount: 300 },
+          },
+        ],
+      })
+    );
+    const row = database
+      .prepare("SELECT initial_price_cents FROM reservations WHERE helloasso_item_id = 6001")
+      .get();
+    expect(row).toEqual({ initial_price_cents: 1500 });
+  });
+
+  it("met à jour une réservation existante sans code quand le code arrive, sans toucher la table, le commentaire ni un statut verrouillé", async () => {
+    await ingestAndDerive(db, makeOrder());
+    database
+      .prepare(
+        `UPDATE reservations SET group_label = 'Table 5', comment = 'VIP',
+           status = 'cancelled', payment_status = 'refunded', status_locked = 1
+         WHERE helloasso_item_id = 6001`
+      )
+      .run();
+    await ingestAndDerive(
+      db,
+      makeOrder({
+        items: [
+          {
+            id: 6001,
+            name: "Adulte",
+            tierId: 21,
+            type: "Registration",
+            state: "Processed",
+            amount: 1500,
+            user: { firstName: "Camille", lastName: "Martin" },
+            discount: { code: "PROMO10", amount: 300 },
+          },
+        ],
+      })
+    );
+    const row = database
+      .prepare(
+        `SELECT group_label, comment, status, payment_status, discount_code, initial_price_cents
+         FROM reservations WHERE helloasso_item_id = 6001`
+      )
+      .get();
+    expect(row).toEqual({
+      group_label: "Table 5",
+      comment: "VIP",
+      status: "cancelled",
+      payment_status: "refunded",
+      discount_code: "PROMO10",
+      initial_price_cents: 1800,
+    });
+  });
+
+  it("rejouer la dérivation avec un code promo déjà connu ne change rien", async () => {
+    const orderWithDiscount = makeOrder({
+      items: [
+        {
+          id: 6001,
+          name: "Adulte",
+          tierId: 21,
+          type: "Registration",
+          state: "Processed",
+          amount: 1200,
+          initialAmount: 1500,
+          user: { firstName: "Camille", lastName: "Martin" },
+          discount: { code: "PROMO10", amount: 300 },
+        },
+      ],
+    });
+    await ingestAndDerive(db, orderWithDiscount);
+    const second = await ingestAndDerive(db, orderWithDiscount);
+    expect(second).toEqual({ created: 0, updated: 0, removed: 0 });
+  });
+
   it("annule la réservation sur remboursement sans la supprimer", async () => {
     await ingestAndDerive(db, makeOrder());
     await ingestAndDerive(

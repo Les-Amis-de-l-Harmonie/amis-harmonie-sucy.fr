@@ -34,6 +34,8 @@ export interface HaOrderItem {
   customFields?: HaCustomField[] | null;
   qrCode?: string | null;
   tierDescription?: string | null;
+  /** Code promo appliqué à l'article et montant de la réduction, en centimes. */
+  discount?: { code?: string | null; amount?: number | null } | null;
 }
 
 export interface HaPaymentCore {

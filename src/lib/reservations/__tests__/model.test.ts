@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeDashboard, formatEuros, isEventOver, statusLabel } from "../model";
+import {
+  computeDashboard,
+  formatEuros,
+  isEventOver,
+  statusLabel,
+  unitDiscountCents,
+} from "../model";
 import type { LedgerEntryView, RateView, ReservationView } from "../model";
 
 function makeReservation(overrides: Partial<ReservationView> = {}): ReservationView {
@@ -12,6 +18,8 @@ function makeReservation(overrides: Partial<ReservationView> = {}): ReservationV
     rateId: null,
     rateLabel: null,
     unitPriceCents: 0,
+    initialPriceCents: null,
+    discountCode: null,
     partySize: 1,
     requesterName: null,
     lastName: "Dupont",
@@ -79,6 +87,20 @@ describe("statusLabel", () => {
     expect(statusLabel(makeReservation({ ...base, paymentStatus: "refunded" }), base)).toBe(
       "Non payé"
     );
+  });
+});
+
+describe("unitDiscountCents", () => {
+  it("renvoie 0 quand il n'y a pas de prix initial", () => {
+    expect(unitDiscountCents({ initialPriceCents: null, unitPriceCents: 1000 })).toBe(0);
+  });
+
+  it("renvoie la différence entre le prix initial et le prix payé", () => {
+    expect(unitDiscountCents({ initialPriceCents: 1500, unitPriceCents: 1200 })).toBe(300);
+  });
+
+  it("n'est jamais négative, même si le prix payé dépasse le prix initial", () => {
+    expect(unitDiscountCents({ initialPriceCents: 1000, unitPriceCents: 1200 })).toBe(0);
   });
 });
 
@@ -289,9 +311,9 @@ describe("computeDashboard", () => {
     expect(dashboard.checkedIn).toBe(2);
 
     expect(dashboard.byRate).toEqual([
-      { label: "Adulte", places: 3, amountCents: 4500 },
-      { label: "Enfant", places: 2, amountCents: 1000 },
-      { label: "Offert", places: 1, amountCents: 0 },
+      { label: "Adulte", places: 3, amountCents: 4500, discountedPlaces: 0, discountCents: 0 },
+      { label: "Enfant", places: 2, amountCents: 1000, discountedPlaces: 0, discountCents: 0 },
+      { label: "Offert", places: 1, amountCents: 0, discountedPlaces: 0, discountCents: 0 },
     ]);
 
     expect(dashboard.byStatus).toEqual([
@@ -383,5 +405,174 @@ describe("computeDashboard", () => {
     });
     expect(free.averagePriceCents).toBe(0);
     expect(free.breakEvenPlaces).toBeNull();
+  });
+
+  it("n'entre dans byDiscountCode, discountedPlaces, discountCents et byRate[].discountedPlaces que si la réduction est réelle (> 0), exclut les annulées et classe le code sans réduction en dernier", () => {
+    const discounted: ReservationView[] = [
+      makeReservation({
+        id: 101,
+        status: "active",
+        paymentStatus: "paid",
+        paymentMeans: "card",
+        rateId: 1,
+        rateLabel: "Adulte",
+        unitPriceCents: 1200,
+        initialPriceCents: 1500,
+        discountCode: "PROMO10",
+        partySize: 1,
+      }),
+      makeReservation({
+        id: 102,
+        status: "active",
+        paymentStatus: "paid",
+        paymentMeans: "card",
+        rateId: 1,
+        rateLabel: "Adulte",
+        unitPriceCents: 1200,
+        initialPriceCents: 1500,
+        // Même code, casse différente : regroupé avec la réservation précédente.
+        discountCode: "PROMO10",
+        partySize: 1,
+      }),
+      makeReservation({
+        id: 103,
+        status: "active",
+        paymentStatus: "unpaid",
+        paymentMeans: null,
+        rateId: 2,
+        rateLabel: "Enfant",
+        unitPriceCents: 400,
+        initialPriceCents: 500,
+        // Réduction sans code : classée à part, en dernier.
+        discountCode: null,
+        partySize: 1,
+      }),
+      makeReservation({
+        id: 104,
+        // Annulée : exclue des réductions et des places.
+        status: "cancelled",
+        paymentStatus: "paid",
+        paymentMeans: "card",
+        rateId: 1,
+        rateLabel: "Adulte",
+        unitPriceCents: 1200,
+        initialPriceCents: 1500,
+        discountCode: "PROMO10",
+        partySize: 1,
+      }),
+      makeReservation({
+        id: 105,
+        // Pas de réduction : prix payé égal au prix initial, aucun code.
+        status: "active",
+        paymentStatus: "paid",
+        paymentMeans: "helloasso",
+        rateId: 2,
+        rateLabel: "Enfant",
+        unitPriceCents: 500,
+        initialPriceCents: 500,
+        discountCode: null,
+        partySize: 2,
+      }),
+      makeReservation({
+        id: 106,
+        // Code promo présent mais sans effet sur le prix : ne compte pas comme réduction.
+        status: "active",
+        paymentStatus: "paid",
+        paymentMeans: "card",
+        rateId: 1,
+        rateLabel: "Adulte",
+        unitPriceCents: 1500,
+        initialPriceCents: 1500,
+        discountCode: "SANSEFFET",
+        partySize: 1,
+      }),
+    ];
+
+    const dashboard = computeDashboard({
+      capacity: null,
+      reservations: discounted,
+      rates,
+      ledger: [],
+      eventOver: false,
+    });
+
+    expect(dashboard.byDiscountCode).toEqual([
+      { code: "PROMO10", places: 2, discountCents: 600 },
+      { code: null, places: 1, discountCents: 100 },
+    ]);
+    expect(dashboard.discountedPlaces).toBe(3);
+    expect(dashboard.discountCents).toBe(700);
+
+    const adulte = dashboard.byRate.find((line) => line.label === "Adulte");
+    // Places : 101, 102, 106 (104 annulée exclue) ; seules 101 et 102 sont à prix réduit.
+    expect(adulte).toMatchObject({ places: 3, discountedPlaces: 2, discountCents: 600 });
+    const enfant = dashboard.byRate.find((line) => line.label === "Enfant");
+    expect(enfant).toMatchObject({ places: 3, discountedPlaces: 1, discountCents: 100 });
+
+    // Les recettes restent calculées sur le prix payé, jamais sur le prix initial.
+    expect(adulte?.amountCents).toBe(3900);
+  });
+
+  it("regroupe un même code promo sous un libellé en majuscules quand il apparaît avec des casses différentes, quel que soit l'ordre", () => {
+    const makeLine = (codes: [string, string]): ReservationView[] =>
+      codes.map((discountCode, index) =>
+        makeReservation({
+          id: index + 1,
+          status: "active",
+          paymentStatus: "paid",
+          paymentMeans: "card",
+          rateId: 1,
+          rateLabel: "Adulte",
+          unitPriceCents: 1200,
+          initialPriceCents: 1500,
+          discountCode,
+          partySize: 1,
+        })
+      );
+
+    const forward = computeDashboard({
+      capacity: null,
+      reservations: makeLine(["Essai5", "essai5"]),
+      rates,
+      ledger: [],
+      eventOver: false,
+    });
+    expect(forward.byDiscountCode).toEqual([{ code: "ESSAI5", places: 2, discountCents: 600 }]);
+
+    const backward = computeDashboard({
+      capacity: null,
+      reservations: makeLine(["essai5", "Essai5"]),
+      rates,
+      ledger: [],
+      eventOver: false,
+    });
+    expect(backward.byDiscountCode).toEqual([{ code: "ESSAI5", places: 2, discountCents: 600 }]);
+  });
+
+  it("garde la casse d'origine d'un code promo toujours écrit de la même façon", () => {
+    const reservations: ReservationView[] = [1, 2].map((id) =>
+      makeReservation({
+        id,
+        status: "active",
+        paymentStatus: "paid",
+        paymentMeans: "card",
+        rateId: 1,
+        rateLabel: "Adulte",
+        unitPriceCents: 1200,
+        initialPriceCents: 1500,
+        discountCode: "Promo-Fidele",
+        partySize: 1,
+      })
+    );
+    const dashboard = computeDashboard({
+      capacity: null,
+      reservations,
+      rates,
+      ledger: [],
+      eventOver: false,
+    });
+    expect(dashboard.byDiscountCode).toEqual([
+      { code: "Promo-Fidele", places: 2, discountCents: 600 },
+    ]);
   });
 });

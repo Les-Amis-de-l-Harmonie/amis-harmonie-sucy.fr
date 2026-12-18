@@ -172,7 +172,7 @@ src/
     types.ts            # All DB entity interfaces and unions
     seed-local.sql      # Local-only seed data — never run against --remote
   lib/                  # 15 modules (see below)
-migrations/             # 27 files — SOURCE OF TRUTH for the schema
+migrations/             # 28 files — SOURCE OF TRUTH for the schema
 public/                 # Served in production via the ASSETS binding
 types/                  # rw.d.ts, vite.d.ts, css.d.ts
 ```
@@ -445,8 +445,8 @@ for schema-altering SQL.**
 5. Update `src/db/types.ts`, and `src/db/schema.sql` if you touched structure
 
 Migrations are **append-only** — never edit one that has already been applied. Guard
-with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 27 migrations, latest
-`0027_generic_reservations_helloasso.sql`.
+with `IF NOT EXISTS` / `IF EXISTS` where SQLite supports it. Current state: 28 migrations, latest
+`0028_reservation_discount_codes.sql`.
 
 > **`migrations/` is authoritative. `src/db/schema.sql` is a stale reference — do not
 > use it to confirm that a table or column exists.** See §6.
@@ -485,7 +485,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **122 test files on disk, 121 executed, 1197 tests passing** —
+Current baseline: **123 test files on disk, 122 executed, 1219 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 
@@ -519,7 +519,11 @@ never overwrites admin fields (`group_label`, `comment`) nor a status with `stat
 HelloAsso reservation is cancelled, never deleted; amounts are integer cents and the tip
 (`tip_cents`) is never income; no postal address, birth date or raw payload is stored. Statuses
 have no SQL CHECK (validated in `src/lib/reservations/model.ts`); the e-mail uniqueness index only
-applies to rows with `email_unique = 1` (the site's free form). Access to `/admin/helloasso` and
+applies to rows with `email_unique = 1` (the site's free form). Promo codes (migration 0028):
+HelloAsso gives `discount.code` / `discount.amount` per order item; they are stored in
+`helloasso_items.discount_code` / `discount_cents` and copied to `reservations.discount_code` /
+`initial_price_cents` (`unit_price_cents` stays the price actually paid; the discount is
+`unitDiscountCents()` in `model.ts`, never stored twice). Access to `/admin/helloasso` and
 `/api/admin/helloasso` (sync switch, accounting of all campaigns) is decided in one place,
 `HELLOASSO_ADMIN_ROLES` in `src/lib/helloasso/access.ts` (super-admins by default). Secrets
 `HELLOASSO_CLIENT_ID`, `HELLOASSO_CLIENT_SECRET`, `HELLOASSO_TOKEN_KEY` (32 bytes, base64; tokens

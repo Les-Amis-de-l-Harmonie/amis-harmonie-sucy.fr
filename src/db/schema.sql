@@ -609,3 +609,9 @@ CREATE TABLE IF NOT EXISTS helloasso_sync_runs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_helloasso_sync_runs_started ON helloasso_sync_runs(started_at);
+
+-- Codes promo HelloAsso (migration 0028).
+ALTER TABLE helloasso_items ADD COLUMN discount_code TEXT;
+ALTER TABLE helloasso_items ADD COLUMN discount_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE reservations ADD COLUMN initial_price_cents INTEGER;
+ALTER TABLE reservations ADD COLUMN discount_code TEXT;

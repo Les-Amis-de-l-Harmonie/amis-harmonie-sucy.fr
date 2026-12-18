@@ -11,6 +11,7 @@
  * jeton valide), commandes paginées par `continuationToken`, paiements, formulaires et tarifs.
  * Pilotage des scénarios (POST) :
  *   /_mock/order   {"tickets": 2, "tier": 101}   nouvelle commande payée
+ *   /_mock/order   {"tickets": 2, "promo": "ESSAI5", "discount": 500}   avec code promo
  *   /_mock/refund  {"orderId": 5001}             remboursement complet de la commande
  *   /_mock/cashout {"orderId": 5001}             paiement versé sur le compte bancaire
  *   /_mock/expire                                 invalide tous les jetons d'accès
@@ -82,7 +83,7 @@ function person(seed) {
   return { firstName: FIRST[seed % FIRST.length], lastName: LAST[(seed * 3) % LAST.length] };
 }
 
-function addOrder({ tickets = 2, tier = 101, form = FORMS[0] } = {}) {
+function addOrder({ tickets = 2, tier = 101, form = FORMS[0], promo = null, discount = 0 } = {}) {
   const id = nextOrder++;
   const date = tick();
   const payer = person(id);
@@ -96,8 +97,9 @@ function addOrder({ tickets = 2, tier = 101, form = FORMS[0] } = {}) {
       tierId: tierInfo.id,
       type: tierInfo.tierType,
       state: "Processed",
-      amount: tierInfo.price,
+      amount: tierInfo.price - discount,
       initialAmount: tierInfo.price,
+      ...(discount > 0 ? { discount: { code: promo, amount: discount } } : {}),
       priceCategory: "Fixed",
       user: person(itemId),
       qrCode: `MOCK-${itemId}`,
@@ -115,7 +117,7 @@ function addOrder({ tickets = 2, tier = 101, form = FORMS[0] } = {}) {
     formSlug: form.formSlug,
     formType: form.formType,
     organizationSlug: ORGANIZATION,
-    amount: { total, vat: 0, discount: 0 },
+    amount: { total, vat: 0, discount: discount * tickets },
     payer: {
       ...payer,
       email: `payeur${id}@exemple.test`,
@@ -239,7 +241,12 @@ const server = createServer(async (request, response) => {
       return send(response, 200, { success: true });
     }
     if (path === "/_mock/order") {
-      const order = addOrder({ tickets: body.tickets ?? 2, tier: body.tier ?? 101 });
+      const order = addOrder({
+        tickets: body.tickets ?? 2,
+        tier: body.tier ?? 101,
+        promo: typeof body.promo === "string" ? body.promo : null,
+        discount: Number.isInteger(body.discount) && body.discount > 0 ? body.discount : 0,
+      });
       return send(response, 201, { orderId: order.id, items: order.items.length });
     }
     const order = orders.find((item) => item.id === Number(body.orderId));

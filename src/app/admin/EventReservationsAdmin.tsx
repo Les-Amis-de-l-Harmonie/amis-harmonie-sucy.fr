@@ -47,6 +47,7 @@ import {
   formatEuros,
   personName,
   statusLabel,
+  unitDiscountCents,
 } from "@/lib/reservations/model";
 import type {
   Dashboard,
@@ -222,7 +223,10 @@ function DashboardTab({ data }: { data: Overview }) {
           title="Par tarif"
           rows={d.byRate.map((line) => ({
             label: line.label,
-            left: places(line.places),
+            left:
+              line.discountedPlaces > 0
+                ? `${places(line.places)}, dont ${line.discountedPlaces} à prix réduit (-${formatEuros(line.discountCents)})`
+                : places(line.places),
             right: formatEuros(line.amountCents),
           }))}
         />
@@ -234,6 +238,23 @@ function DashboardTab({ data }: { data: Overview }) {
             right: places(line.places),
           }))}
         />
+        {d.discountedPlaces > 0 ? (
+          <Lines
+            title="Réductions et codes promo"
+            rows={[
+              ...d.byDiscountCode.map((line) => ({
+                label: line.code ? `Code ${line.code}` : "Réduction sans code",
+                left: `${line.places} billet${line.places > 1 ? "s" : ""}`,
+                right: `-${formatEuros(line.discountCents)}`,
+              })),
+              {
+                label: "Total des réductions",
+                left: `${d.discountedPlaces} billet${d.discountedPlaces > 1 ? "s" : ""}`,
+                right: `-${formatEuros(d.discountCents)}`,
+              },
+            ]}
+          />
+        ) : null}
         <Lines
           title="Entrées encaissées"
           rows={[
@@ -280,6 +301,8 @@ function DashboardTab({ data }: { data: Overview }) {
 
 interface FormState {
   id: number | null;
+  initialPriceCents: number | null;
+  discountCode: string | null;
   origin: ReservationView["origin"];
   statusLocked: boolean;
   lastName: string;
@@ -303,6 +326,8 @@ function emptyForm(rates: RateView[], paid: boolean): FormState {
   const rate = rates.find((item) => item.active && item.seats === 1) ?? rates[0];
   return {
     id: null,
+    initialPriceCents: null,
+    discountCode: null,
     origin: "admin",
     statusLocked: false,
     lastName: "",
@@ -326,6 +351,8 @@ function emptyForm(rates: RateView[], paid: boolean): FormState {
 function formFrom(reservation: ReservationView): FormState {
   return {
     id: reservation.id,
+    initialPriceCents: reservation.initialPriceCents,
+    discountCode: reservation.discountCode,
     origin: reservation.origin,
     statusLocked: reservation.statusLocked,
     lastName: reservation.lastName ?? "",
@@ -384,6 +411,9 @@ function ReservationDialog({
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const paid = data.event.kind === "paid";
   const fromHelloAsso = state.origin === "helloasso";
+  const formPrice = eurosToCents(state.price) ?? 0;
+  const formDiscount =
+    state.initialPriceCents === null ? 0 : Math.max(0, state.initialPriceCents - formPrice);
   const set = (key: keyof FormState, value: string) =>
     setState((current) => ({ ...current, [key]: value }));
 
@@ -603,6 +633,20 @@ function ReservationDialog({
           {fromHelloAsso ? (
             <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
               <p className="font-medium text-foreground">Commande HelloAsso</p>
+              {formDiscount > 0 || state.discountCode ? (
+                <p className="mt-1 text-foreground">
+                  Prix initial {formatEuros(state.initialPriceCents ?? formPrice)} · réduction{" "}
+                  {formatEuros(formDiscount)} · payé {formatEuros(formPrice)}
+                  {state.discountCode ? (
+                    <>
+                      {" "}
+                      · code promo <span className="font-semibold">{state.discountCode}</span>
+                    </>
+                  ) : (
+                    " · code promo non communiqué par HelloAsso"
+                  )}
+                </p>
+              ) : null}
               {order ? (
                 <ul className="mt-1 space-y-0.5 text-muted-foreground">
                   <li>
@@ -705,6 +749,7 @@ function ListTab({
         reservation.lastName,
         reservation.firstName,
         reservation.requesterName,
+        reservation.discountCode,
         reservation.email,
         reservation.phone,
         reservation.partnerAssociation,
@@ -856,7 +901,16 @@ function ListTab({
                       {reservation.rateLabel ?? "-"}
                       <span className="block text-xs text-muted-foreground">
                         {formatEuros(reservation.unitPriceCents)}
+                        {unitDiscountCents(reservation) > 0 &&
+                        reservation.initialPriceCents !== null
+                          ? ` au lieu de ${formatEuros(reservation.initialPriceCents)}`
+                          : ""}
                       </span>
+                      {reservation.discountCode ? (
+                        <Badge variant="primary" className="mt-0.5">
+                          Code {reservation.discountCode}
+                        </Badge>
+                      ) : null}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {reservation.partySize}

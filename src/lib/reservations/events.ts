@@ -45,6 +45,8 @@ export interface GenericReservationRow {
   rate_id: number | null;
   rate_label: string | null;
   unit_price_cents: number;
+  initial_price_cents: number | null;
+  discount_code: string | null;
   party_size: number;
   requester_name: string | null;
   last_name: string | null;
@@ -123,6 +125,8 @@ export function toReservationView(row: GenericReservationRow, checkedIn = 0): Re
     rateId: row.rate_id,
     rateLabel: row.rate_label,
     unitPriceCents: row.unit_price_cents,
+    initialPriceCents: row.initial_price_cents,
+    discountCode: row.discount_code,
     partySize: row.party_size,
     requesterName: row.requester_name,
     lastName: row.last_name,

@@ -203,6 +203,111 @@ describe("ingestOrders", () => {
     expect(countAfter.n).toBe(120);
   });
 
+  it("enregistre le code promo et le montant de la réduction d'un article", async () => {
+    const order = makeOrder({
+      items: [
+        {
+          id: 5001,
+          name: "Adulte",
+          tierId: 11,
+          type: "Registration",
+          state: "Processed",
+          amount: 1200,
+          user: { firstName: "Camille", lastName: "Martin" },
+          discount: { code: "PROMO10", amount: 300 },
+        },
+      ],
+    });
+    await ingestOrders(db, [order], "2027-01-10T19:00:00.000Z");
+    const item = database
+      .prepare("SELECT discount_code, discount_cents FROM helloasso_items WHERE id = 5001")
+      .get();
+    expect(item).toEqual({ discount_code: "PROMO10", discount_cents: 300 });
+  });
+
+  it("sans réduction, le code promo est nul et le montant de réduction vaut 0", async () => {
+    await ingestOrders(db, [makeOrder()], "2027-01-10T19:00:00.000Z");
+    const item = database
+      .prepare("SELECT discount_code, discount_cents FROM helloasso_items WHERE id = 5001")
+      .get();
+    expect(item).toEqual({ discount_code: null, discount_cents: 0 });
+  });
+
+  it("un montant de réduction négatif ou non entier devient 0", async () => {
+    const order = makeOrder({
+      items: [
+        {
+          id: 5001,
+          name: "Adulte",
+          tierId: 11,
+          type: "Registration",
+          state: "Processed",
+          amount: 1500,
+          user: { firstName: "Camille", lastName: "Martin" },
+          discount: { code: "NEGATIF", amount: -500 },
+        },
+        {
+          id: 5002,
+          name: "Enfant",
+          tierId: 12,
+          type: "Registration",
+          state: "Processed",
+          amount: 200,
+          user: { firstName: "Léo", lastName: "Martin" },
+          discount: { code: "DECIMAL", amount: 10.5 },
+        },
+      ],
+    });
+    await ingestOrders(db, [order], "2027-01-10T19:00:00.000Z");
+    const items = database
+      .prepare("SELECT id, discount_cents FROM helloasso_items WHERE order_id = 1001 ORDER BY id")
+      .all();
+    expect(items).toEqual([
+      { id: 5001, discount_cents: 0 },
+      { id: 5002, discount_cents: 0 },
+    ]);
+  });
+
+  it("réécrit une commande déjà lue sans code quand l'API renvoie le code (relecture complète)", async () => {
+    const withoutDiscount = makeOrder();
+    await ingestOrders(db, [withoutDiscount], "2027-01-10T19:00:00.000Z");
+    const before = database
+      .prepare("SELECT discount_code, discount_cents FROM helloasso_items WHERE id = 5001")
+      .get();
+    expect(before).toEqual({ discount_code: null, discount_cents: 0 });
+
+    const withDiscount = makeOrder({
+      items: [
+        {
+          id: 5001,
+          name: "Adulte",
+          tierId: 11,
+          type: "Registration",
+          state: "Processed",
+          amount: 1500,
+          user: { firstName: "Camille", lastName: "Martin" },
+          customFields: [{ name: "Email", answer: "camille.martin@example.test" }],
+          discount: { code: "PROMO10", amount: 300 },
+        },
+        {
+          id: 5002,
+          name: "Enfant",
+          tierId: 12,
+          type: "Registration",
+          state: "Processed",
+          amount: 200,
+          user: { firstName: "Léo", lastName: "Martin" },
+        },
+      ],
+    });
+    const result = await ingestOrders(db, [withDiscount], "2027-01-10T20:00:00.000Z");
+    expect(result.changed).toBe(1);
+    const after = database
+      .prepare("SELECT discount_code, discount_cents FROM helloasso_items WHERE id = 5001")
+      .get();
+    expect(after).toEqual({ discount_code: "PROMO10", discount_cents: 300 });
+  });
+
   it("ne stocke ni adresse postale ni date de naissance du payeur", () => {
     const orderColumns = tableColumns(database, "helloasso_orders");
     expect(orderColumns).toEqual(

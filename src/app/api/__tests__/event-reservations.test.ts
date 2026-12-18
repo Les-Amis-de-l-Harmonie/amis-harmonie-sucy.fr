@@ -61,6 +61,8 @@ function addReservation(
     statusLocked?: boolean;
     groupLabel?: string | null;
     comment?: string | null;
+    initialPriceCents?: number | null;
+    discountCode?: string | null;
   }
 ): number {
   const result = database
@@ -68,8 +70,8 @@ function addReservation(
       `INSERT INTO reservations (
         event_slug, last_name, party_size, status, origin, payment_status, payment_means,
         rate_id, rate_label, unit_price_cents, helloasso_order_id, helloasso_item_id,
-        status_locked, group_label, comment, reserved_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`
+        status_locked, group_label, comment, initial_price_cents, discount_code, reserved_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`
     )
     .run(
       SLUG,
@@ -86,7 +88,9 @@ function addReservation(
       input.helloassoItemId ?? null,
       input.statusLocked ? 1 : 0,
       input.groupLabel ?? null,
-      input.comment ?? null
+      input.comment ?? null,
+      input.initialPriceCents ?? null,
+      input.discountCode ?? null
     );
   return Number(result.lastInsertRowid);
 }
@@ -188,6 +192,47 @@ describe("handleReservationsAdminApi — module générique (événement payant 
       payment_means: "cash",
       party_size: 2,
     });
+  });
+
+  it("l'aperçu expose le prix initial et le code promo d'une réservation", async () => {
+    const rateId = addRate(database, { label: "Adulte", priceCents: 1500 });
+    addReservation(database, {
+      rateId,
+      unitPriceCents: 1200,
+      initialPriceCents: 1500,
+      discountCode: "PROMO10",
+      origin: "helloasso",
+      helloassoOrderId: 1,
+      helloassoItemId: 10,
+    });
+    const response = await handleReservationsAdminApi(adminRequest(`?eventSlug=${SLUG}`));
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      reservations: Array<{ initialPriceCents: number | null; discountCode: string | null }>;
+    };
+    expect(body.reservations[0]).toMatchObject({
+      initialPriceCents: 1500,
+      discountCode: "PROMO10",
+    });
+  });
+
+  it("une saisie manuelle n'a pas de prix initial", async () => {
+    const rateId = addRate(database, { label: "Adulte", priceCents: 1500 });
+    const created = await handleReservationsAdminApi(
+      adminRequest(`?eventSlug=${SLUG}`, "POST", {
+        lastName: "Martin",
+        partySize: 1,
+        rateId,
+        paymentStatus: "paid",
+        paymentMeans: "cash",
+      })
+    );
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: number };
+    const row = database
+      .prepare("SELECT initial_price_cents, discount_code FROM reservations WHERE id = ?")
+      .get(id);
+    expect(row).toEqual({ initial_price_cents: null, discount_code: null });
   });
 
   it("modifie une réservation saisie à la main", async () => {
@@ -297,6 +342,48 @@ describe("handleReservationsAdminApi — module générique (événement payant 
     );
     expect(bilan.status).toBe(200);
     expect(bilan.headers.get("Content-Type")).toContain("text/csv");
+  });
+
+  it("l'export CSV des réservations contient le prix initial, la réduction et le code promo", async () => {
+    const rateId = addRate(database, { label: "Adulte", priceCents: 1500 });
+    addReservation(database, {
+      rateId,
+      unitPriceCents: 1200,
+      initialPriceCents: 1500,
+      discountCode: "PROMO10",
+      origin: "helloasso",
+      helloassoOrderId: 1,
+      helloassoItemId: 10,
+    });
+    const response = await handleReservationsAdminApi(
+      adminRequest(`?eventSlug=${SLUG}&action=export&type=reservations`)
+    );
+    expect(response.status).toBe(200);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const text = Buffer.from(bytes.slice(3)).toString("utf8");
+    expect(text).toContain("Prix initial (€);Réduction (€);Code promo");
+    expect(text).toContain('"12,00";"15,00";"3,00";PROMO10');
+  });
+
+  it("l'export bilan contient la ligne « Réductions accordées »", async () => {
+    const rateId = addRate(database, { label: "Adulte", priceCents: 1500 });
+    addReservation(database, {
+      rateId,
+      unitPriceCents: 1200,
+      initialPriceCents: 1500,
+      discountCode: "PROMO10",
+      origin: "helloasso",
+      helloassoOrderId: 1,
+      helloassoItemId: 10,
+    });
+    const response = await handleReservationsAdminApi(
+      adminRequest(`?eventSlug=${SLUG}&action=export&type=bilan`)
+    );
+    expect(response.status).toBe(200);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const text = Buffer.from(bytes.slice(3)).toString("utf8");
+    expect(text).toContain("Réductions accordées;Codes promo;1 place à prix réduit");
+    expect(text).toContain("3,00");
   });
 
   it("laisse la Rencontre d'Harmonies passer par son propre code, pas le module générique", async () => {

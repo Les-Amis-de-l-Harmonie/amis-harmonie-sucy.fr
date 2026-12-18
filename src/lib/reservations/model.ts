@@ -94,7 +94,12 @@ export interface ReservationView {
   paymentMeans: PaymentMeans | null;
   rateId: number | null;
   rateLabel: string | null;
+  /** Prix payé par personne (après réduction). */
   unitPriceCents: number;
+  /** Prix avant réduction ; null pour une saisie manuelle. */
+  initialPriceCents: number | null;
+  /** Code promo HelloAsso utilisé, s'il y en a un. */
+  discountCode: string | null;
   partySize: number;
   requesterName: string | null;
   lastName: string | null;
@@ -195,6 +200,24 @@ export interface DashboardLine {
   label: string;
   places: number;
   amountCents: number;
+  /** Places payées moins que le prix initial, et total de ces réductions. */
+  discountedPlaces: number;
+  discountCents: number;
+}
+
+export interface DiscountLine {
+  /** Code promo ; null quand la réduction ne porte pas de code. */
+  code: string | null;
+  places: number;
+  discountCents: number;
+}
+
+/** Réduction par personne : prix initial − prix payé, jamais négative. */
+export function unitDiscountCents(
+  reservation: Pick<ReservationView, "initialPriceCents" | "unitPriceCents">
+): number {
+  if (reservation.initialPriceCents === null) return 0;
+  return Math.max(0, reservation.initialPriceCents - reservation.unitPriceCents);
 }
 
 export interface RequesterLine {
@@ -219,6 +242,10 @@ export interface Dashboard {
   remainingPlaces: number | null;
   fillRate: number | null;
   byRate: DashboardLine[];
+  /** Réductions des réservations non annulées, par code promo. */
+  byDiscountCode: DiscountLine[];
+  discountedPlaces: number;
+  discountCents: number;
   byStatus: Array<{ label: StatusLabel; reservations: number; places: number }>;
   /** Entrées encaissées (y compris annulées non remboursées), par moyen. */
   paidByMeans: Record<PaymentMeans, number>;
@@ -262,6 +289,7 @@ export function computeDashboard(input: {
   const byStatus = new Map<StatusLabel, { reservations: number; places: number }>();
   const byRequester = new Map<string, RequesterLine>();
   const byGroup = new Map<string, GroupLine>();
+  const byDiscountCode = new Map<string, DiscountLine>();
   const paidByMeans = emptyMeans();
   let reservedPlaces = 0;
   let pendingPlaces = 0;
@@ -305,8 +333,31 @@ export function computeDashboard(input: {
       if (reservation.status === "pending") pendingPlaces += seats;
       if (reservation.paymentStatus === "offered") offeredPlaces += seats;
       const rateLabel = reservation.rateLabel ?? "Sans tarif";
-      const line = byRate.get(rateLabel) ?? { label: rateLabel, places: 0, amountCents: 0 };
+      const line = byRate.get(rateLabel) ?? {
+        label: rateLabel,
+        places: 0,
+        amountCents: 0,
+        discountedPlaces: 0,
+        discountCents: 0,
+      };
       line.places += seats;
+      const unitDiscount = unitDiscountCents(reservation);
+      // Seule une réduction réelle compte : un code sans effet sur le prix n'est pas un prix réduit.
+      if (unitDiscount > 0) {
+        const discount = unitDiscount * reservation.partySize;
+        line.discountedPlaces += seats;
+        line.discountCents += discount;
+        const code = reservation.discountCode?.trim() || null;
+        const key = code?.toLowerCase() ?? "";
+        const codeLine = byDiscountCode.get(key) ?? { code, places: 0, discountCents: 0 };
+        // Même code saisi avec des casses différentes : libellé stable, en majuscules.
+        if (code !== null && codeLine.code !== null && codeLine.code !== code) {
+          codeLine.code = code.toUpperCase();
+        }
+        codeLine.places += seats;
+        codeLine.discountCents += discount;
+        byDiscountCode.set(key, codeLine);
+      }
       requester.places += seats;
       if (reservation.paymentStatus === "paid" || reservation.paymentStatus === "unpaid") {
         line.amountCents += amount;
@@ -361,6 +412,13 @@ export function computeDashboard(input: {
       label,
       ...(byStatus.get(label) ?? { reservations: 0, places: 0 }),
     })),
+    byDiscountCode: [...byDiscountCode.values()].sort(
+      (a, b) =>
+        Number(a.code === null) - Number(b.code === null) ||
+        collator.compare(a.code ?? "", b.code ?? "")
+    ),
+    discountedPlaces: [...byDiscountCode.values()].reduce((sum, line) => sum + line.places, 0),
+    discountCents: [...byDiscountCode.values()].reduce((sum, line) => sum + line.discountCents, 0),
     paidByMeans,
     paidCents,
     onlineCents: paidByMeans.helloasso,

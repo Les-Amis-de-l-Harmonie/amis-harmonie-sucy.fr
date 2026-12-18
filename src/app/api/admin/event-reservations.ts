@@ -24,6 +24,7 @@ import {
   computeDashboard,
   isEventOver,
   statusLabel,
+  unitDiscountCents,
 } from "@/lib/reservations/model";
 import type { ReservationView } from "@/lib/reservations/model";
 
@@ -34,7 +35,8 @@ import type { ReservationView } from "@/lib/reservations/model";
  */
 
 const RESERVATION_COLUMNS = `id, event_slug, origin, status, payment_status, payment_means,
-  rate_id, rate_label, unit_price_cents, party_size, requester_name, last_name, first_name,
+  rate_id, rate_label, unit_price_cents, initial_price_cents, discount_code, party_size,
+  requester_name, last_name, first_name,
   email, phone, partner_association, dance_club, group_label, comment, helloasso_order_id,
   helloasso_item_id, status_locked, reserved_at, created_at, updated_at, anonymized_at`;
 
@@ -548,6 +550,9 @@ async function exportCsv(event: ReservationEventRow, url: URL): Promise<Response
           "Association partenaire",
           "Club de danse",
           "Tarif (€)",
+          "Prix initial (€)",
+          "Réduction (€)",
+          "Code promo",
           "Places",
           "Total (€)",
           "Moyen de paiement",
@@ -568,6 +573,9 @@ async function exportCsv(event: ReservationEventRow, url: URL): Promise<Response
           reservation.partnerAssociation,
           reservation.danceClub,
           csvEuros(reservation.unitPriceCents),
+          csvEuros(reservation.initialPriceCents ?? reservation.unitPriceCents),
+          csvEuros(unitDiscountCents(reservation)),
+          reservation.discountCode,
           reservation.partySize,
           csvEuros(reservation.unitPriceCents * reservation.partySize),
           reservation.paymentMeans ? PAYMENT_MEANS_LABELS[reservation.paymentMeans] : "",
@@ -616,6 +624,14 @@ async function exportCsv(event: ReservationEventRow, url: URL): Promise<Response
           entry.note,
         ]),
         ["Résultat", "", "", csvEuros(dashboard.resultCents), "", ""],
+        [
+          "Réductions accordées",
+          "Codes promo",
+          `${dashboard.discountedPlaces} place${dashboard.discountedPlaces > 1 ? "s" : ""} à prix réduit (déjà déduit des entrées)`,
+          csvEuros(dashboard.discountCents),
+          "",
+          "",
+        ],
         ["Reste à encaisser", "", "", csvEuros(dashboard.dueCents), "", ""],
       ],
       `bilan-${event.slug}.csv`
