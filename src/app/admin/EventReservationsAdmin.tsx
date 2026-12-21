@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   DoorOpen,
@@ -299,8 +299,33 @@ function DashboardTab({ data }: { data: Overview }) {
   );
 }
 
+interface PersonRow {
+  key: number;
+  lastName: string;
+  firstName: string;
+  rateId: string;
+  price: string;
+}
+
+interface Companion {
+  id: number;
+  lastName: string | null;
+  firstName: string | null;
+  rateLabel: string | null;
+  unitPriceCents: number;
+  partySize: number;
+  status: string;
+  paymentStatus: string;
+}
+
 interface FormState {
   id: number | null;
+  /** Ajout d'une personne au groupe de cette réservation, et nom du demandeur du groupe. */
+  joinReservationId: number | null;
+  joinName: string | null;
+  bookingId: string | null;
+  /** Autres personnes de la réservation (ajout seulement). */
+  people: PersonRow[];
   initialPriceCents: number | null;
   discountCode: string | null;
   origin: ReservationView["origin"];
@@ -326,6 +351,10 @@ function emptyForm(rates: RateView[], paid: boolean): FormState {
   const rate = rates.find((item) => item.active && item.seats === 1) ?? rates[0];
   return {
     id: null,
+    joinReservationId: null,
+    joinName: null,
+    bookingId: null,
+    people: [],
     initialPriceCents: null,
     discountCode: null,
     origin: "admin",
@@ -351,6 +380,10 @@ function emptyForm(rates: RateView[], paid: boolean): FormState {
 function formFrom(reservation: ReservationView): FormState {
   return {
     id: reservation.id,
+    joinReservationId: null,
+    joinName: null,
+    bookingId: reservation.bookingId,
+    people: [],
     initialPriceCents: reservation.initialPriceCents,
     discountCode: reservation.discountCode,
     origin: reservation.origin,
@@ -376,6 +409,10 @@ function formFrom(reservation: ReservationView): FormState {
   };
 }
 
+function personLabel(form: Pick<FormState, "firstName" | "lastName">): string {
+  return [form.firstName.trim(), form.lastName.trim()].filter(Boolean).join(" ");
+}
+
 interface OrderDetail {
   id: number;
   order_date: string | null;
@@ -398,37 +435,53 @@ function ReservationDialog({
   form,
   onClose,
   onSaved,
+  onJoin,
 }: {
   data: Overview;
   form: FormState;
   onClose: () => void;
   onSaved: (message: string) => void;
+  /** Ouvre l'ajout d'une personne au groupe de la réservation affichée. */
+  onJoin: (form: FormState) => void;
 }) {
   const [state, setState] = useState(form);
+  const [companions, setCompanions] = useState<Companion[]>([]);
+  const nextKey = useRef(1);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const paid = data.event.kind === "paid";
   const fromHelloAsso = state.origin === "helloasso";
+  const creating = state.id === null;
+  const joining = state.joinReservationId !== null;
   const formPrice = eurosToCents(state.price) ?? 0;
   const formDiscount =
     state.initialPriceCents === null ? 0 : Math.max(0, state.initialPriceCents - formPrice);
   const set = (key: keyof FormState, value: string) =>
     setState((current) => ({ ...current, [key]: value }));
+  const setPerson = (key: number, patch: Partial<PersonRow>) =>
+    setState((current) => ({
+      ...current,
+      people: current.people.map((person) =>
+        person.key === key ? { ...person, ...patch } : person
+      ),
+    }));
 
   useEffect(() => {
-    if (!fromHelloAsso || state.id === null) return;
+    if (state.id === null) return;
     let cancelled = false;
-    void apiCall<{ order: OrderDetail | null }>(
+    void apiCall<{ order: OrderDetail | null; companions?: Companion[] }>(
       `${API}?action=detail&eventSlug=${encodeURIComponent(data.event.slug)}&id=${state.id}`
     ).then((result) => {
-      if (!cancelled && result.ok) setOrder(result.data.order);
+      if (cancelled || !result.ok) return;
+      setOrder(result.data.order);
+      setCompanions(result.data.companions ?? []);
     });
     return () => {
       cancelled = true;
     };
-  }, [fromHelloAsso, state.id, data.event.slug]);
+  }, [state.id, data.event.slug]);
 
   async function submit(extra?: Record<string, unknown>) {
     setSaving(true);
@@ -448,7 +501,7 @@ function ReservationDialog({
           eventSlug: data.event.slug,
           lastName: state.lastName,
           firstName: text(state.firstName),
-          requesterName: text(state.requesterName),
+          ...(creating ? {} : { requesterName: text(state.requesterName) }),
           email: text(state.email),
           phone: text(state.phone),
           partnerAssociation: text(state.partnerAssociation),
@@ -457,7 +510,17 @@ function ReservationDialog({
           comment: text(state.comment),
           rateId: Number(state.rateId),
           unitPriceCents: eurosToCents(state.price) ?? -1,
-          partySize: Number(state.partySize),
+          ...(creating
+            ? {
+                people: state.people.map((person) => ({
+                  lastName: person.lastName,
+                  firstName: text(person.firstName),
+                  rateId: Number(person.rateId),
+                  unitPriceCents: eurosToCents(person.price) ?? -1,
+                })),
+                ...(joining ? { joinReservationId: state.joinReservationId } : {}),
+              }
+            : { partySize: Number(state.partySize) }),
           status: state.status,
           ...(paid
             ? {
@@ -477,7 +540,16 @@ function ReservationDialog({
       setErrors(result.fields);
       return;
     }
-    onSaved(state.id === null ? "Réservation ajoutée." : "Réservation mise à jour.");
+    const count = state.people.length + 1;
+    onSaved(
+      !creating
+        ? "Réservation mise à jour."
+        : joining
+          ? "Personne ajoutée au groupe."
+          : count > 1
+            ? `${count} réservations ajoutées, une par personne.`
+            : "Réservation ajoutée."
+    );
   }
 
   const field = (key: keyof FormState, label: string, props: Record<string, unknown> = {}) => (
@@ -501,12 +573,20 @@ function ReservationDialog({
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {state.id === null ? "Ajouter une réservation" : "Modifier la réservation"}
+            {joining
+              ? "Ajouter une personne au groupe"
+              : creating
+                ? "Ajouter une réservation"
+                : "Modifier la réservation"}
           </DialogTitle>
           <DialogDescription>
             {fromHelloAsso
               ? "Cette réservation vient de HelloAsso : le participant, le tarif et le prix y sont gérés. Vous pouvez changer la table, le commentaire et le statut."
-              : "Réservation prise par téléphone ou sur place. Aucun e-mail n'est envoyé."}
+              : joining
+                ? `Cette personne rejoint la réservation au nom de ${state.joinName ?? "ce groupe"}. Aucun e-mail n'est envoyé.`
+                : creating
+                  ? "Réservation prise par téléphone ou sur place : la personne principale, puis les autres personnes qui viennent avec elle. Aucun e-mail n'est envoyé."
+                  : "Réservation prise par téléphone ou sur place. Aucun e-mail n'est envoyé."}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -519,7 +599,7 @@ function ReservationDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             {field("lastName", "Nom", { required: true })}
             {field("firstName", "Prénom")}
-            {field("requesterName", "Demandeur (si différent)")}
+            {creating ? null : field("requesterName", "Demandeur (si différent)")}
             {field("phone", "Téléphone", { type: "tel" })}
             {field("email", "E-mail", { type: "email" })}
             {field("groupLabel", "Table ou groupe", { placeholder: "Table 3" })}
@@ -564,7 +644,9 @@ function ReservationDialog({
               ) : null}
             </div>
             {paid ? field("price", "Prix par personne (€)", { inputMode: "decimal" }) : null}
-            {field("partySize", "Nombre de personnes", { type: "number", min: 1, max: 50 })}
+            {!creating && Number(form.partySize) > 1
+              ? field("partySize", "Nombre de personnes", { type: "number", min: 1, max: 50 })
+              : null}
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
@@ -619,6 +701,189 @@ function ReservationDialog({
               </div>
             ) : null}
           </div>
+          {creating && !joining ? (
+            <fieldset className="space-y-2 rounded-lg border border-border p-3">
+              <legend className="px-1 text-sm font-medium text-foreground">
+                Autres personnes de la réservation
+              </legend>
+              {state.people.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Une seule personne pour l'instant. Chaque personne ajoutée a sa propre place, au
+                  nom du demandeur {personLabel(state) || "principal"}.
+                </p>
+              ) : null}
+              {state.people.map((person, index) => (
+                <div
+                  key={person.key}
+                  className="grid items-end gap-2 sm:grid-cols-[1fr_1fr_1.2fr_5rem_auto]"
+                >
+                  <div>
+                    <Label htmlFor={`resa-person-${person.key}-last`}>Nom</Label>
+                    <Input
+                      id={`resa-person-${person.key}-last`}
+                      className="mt-1"
+                      required
+                      value={person.lastName}
+                      onChange={(event) => setPerson(person.key, { lastName: event.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor={`resa-person-${person.key}-first`}>Prénom</Label>
+                    <Input
+                      id={`resa-person-${person.key}-first`}
+                      className="mt-1"
+                      value={person.firstName}
+                      onChange={(event) => setPerson(person.key, { firstName: event.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor={`resa-person-${person.key}-rate`}>Tarif</Label>
+                    <select
+                      id={`resa-person-${person.key}-rate`}
+                      className={FIELD_CLASS}
+                      value={person.rateId}
+                      onChange={(event) => {
+                        const rate = data.rates.find(
+                          (item) => String(item.id) === event.target.value
+                        );
+                        setPerson(person.key, {
+                          rateId: event.target.value,
+                          ...(rate ? { price: centsToInput(rate.priceCents) } : {}),
+                        });
+                      }}
+                    >
+                      {data.rates
+                        .filter((rate) => rate.active || String(rate.id) === person.rateId)
+                        .map((rate) => (
+                          <option key={rate.id} value={rate.id}>
+                            {rate.label}
+                            {paid ? ` - ${formatEuros(rate.priceCents)}` : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  {paid ? (
+                    <div>
+                      <Label htmlFor={`resa-person-${person.key}-price`}>Prix (€)</Label>
+                      <Input
+                        id={`resa-person-${person.key}-price`}
+                        className="mt-1"
+                        inputMode="decimal"
+                        value={person.price}
+                        onChange={(event) => setPerson(person.key, { price: event.target.value })}
+                      />
+                    </div>
+                  ) : (
+                    <span />
+                  )}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Retirer la personne ${index + 2}`}
+                    onClick={() =>
+                      setState((current) => ({
+                        ...current,
+                        people: current.people.filter((item) => item.key !== person.key),
+                      }))
+                    }
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </div>
+              ))}
+              {errors.people ? <p className="text-xs text-destructive">{errors.people}</p> : null}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={state.people.length >= 30}
+                  onClick={() =>
+                    setState((current) => ({
+                      ...current,
+                      people: [
+                        ...current.people,
+                        {
+                          key: nextKey.current++,
+                          lastName: "",
+                          firstName: "",
+                          rateId: current.rateId,
+                          price: current.price,
+                        },
+                      ],
+                    }))
+                  }
+                >
+                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Ajouter une personne
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  {state.people.length + 1} personne{state.people.length > 0 ? "s" : ""}
+                  {paid
+                    ? ` · ${formatEuros(
+                        formPrice +
+                          state.people.reduce(
+                            (sum, person) => sum + (eurosToCents(person.price) ?? 0),
+                            0
+                          )
+                      )}`
+                    : ""}
+                </span>
+              </div>
+            </fieldset>
+          ) : null}
+
+          {!creating && (companions.length > 0 || !fromHelloAsso) ? (
+            <div className="rounded-lg border border-border p-3 text-sm">
+              <p className="font-medium text-foreground">
+                {fromHelloAsso ? "Même commande HelloAsso" : "Même réservation"}
+                {state.requesterName ? ` · au nom de ${state.requesterName}` : ""}
+              </p>
+              {companions.length === 0 ? (
+                <p className="mt-1 text-muted-foreground">Cette personne est seule.</p>
+              ) : (
+                <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                  {companions.map((companion) => (
+                    <li key={companion.id}>
+                      {personName(companion)}
+                      {companion.partySize > 1 ? ` (${companion.partySize})` : ""}
+                      {companion.rateLabel ? ` · ${companion.rateLabel}` : ""}
+                      {paid ? ` · ${formatEuros(companion.unitPriceCents)}` : ""}
+                      {companion.status === "cancelled" ? " · annulée" : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!fromHelloAsso && state.id !== null ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() =>
+                    onJoin({
+                      ...emptyForm(data.rates, paid),
+                      joinReservationId: state.id,
+                      joinName: form.requesterName || personLabel(form) || null,
+                      rateId: form.rateId || emptyForm(data.rates, paid).rateId,
+                      price: form.price,
+                      partnerAssociation: form.partnerAssociation,
+                      danceClub: form.danceClub,
+                      groupLabel: form.groupLabel,
+                      status: form.status === "cancelled" ? "active" : form.status,
+                      paymentStatus: form.paymentStatus,
+                      paymentMeans: form.paymentMeans,
+                    })
+                  }
+                >
+                  <Plus className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Ajouter une personne à cette réservation
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+
           <div>
             <Label htmlFor="resa-comment">Commentaire</Label>
             <Textarea
@@ -1428,9 +1693,11 @@ export function EventReservationsClient({
 
       {form ? (
         <ReservationDialog
+          key={`${form.id ?? "new"}-${form.joinReservationId ?? "solo"}`}
           data={data}
           form={form}
           onClose={() => setForm(null)}
+          onJoin={setForm}
           onSaved={(message) => {
             setForm(null);
             changed(message);

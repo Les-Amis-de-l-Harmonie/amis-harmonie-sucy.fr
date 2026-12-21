@@ -615,3 +615,8 @@ ALTER TABLE helloasso_items ADD COLUMN discount_code TEXT;
 ALTER TABLE helloasso_items ADD COLUMN discount_cents INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE reservations ADD COLUMN initial_price_cents INTEGER;
 ALTER TABLE reservations ADD COLUMN discount_code TEXT;
+
+-- Réservations manuelles à plusieurs personnes (migration 0029).
+ALTER TABLE reservations ADD COLUMN booking_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_reservations_booking
+  ON reservations(event_slug, booking_id) WHERE booking_id IS NOT NULL;

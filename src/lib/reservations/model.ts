@@ -112,6 +112,8 @@ export interface ReservationView {
   comment: string | null;
   helloassoOrderId: number | null;
   helloassoItemId: number | null;
+  /** Groupe d'une réservation manuelle à plusieurs personnes ; null pour une personne seule. */
+  bookingId: string | null;
   statusLocked: boolean;
   reservedAt: string | null;
   createdAt: string;

@@ -32,6 +32,7 @@ function makeReservation(overrides: Partial<ReservationView> = {}): ReservationV
     comment: null,
     helloassoOrderId: null,
     helloassoItemId: null,
+    bookingId: null,
     statusLocked: false,
     reservedAt: null,
     createdAt: "2026-12-01T00:00:00.000Z",

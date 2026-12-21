@@ -59,6 +59,7 @@ export interface GenericReservationRow {
   comment: string | null;
   helloasso_order_id: number | null;
   helloasso_item_id: number | null;
+  booking_id: string | null;
   status_locked: number;
   reserved_at: string | null;
   created_at: string;
@@ -125,6 +126,7 @@ export function toReservationView(row: GenericReservationRow, checkedIn = 0): Re
     rateId: row.rate_id,
     rateLabel: row.rate_label,
     unitPriceCents: row.unit_price_cents,
+    bookingId: row.booking_id,
     initialPriceCents: row.initial_price_cents,
     discountCode: row.discount_code,
     partySize: row.party_size,

@@ -8,6 +8,7 @@ export function applyReservationMigrations(database: DatabaseSync): void {
     "0016_create_free_reservation_checkins.sql",
     "0027_generic_reservations_helloasso.sql",
     "0028_reservation_discount_codes.sql",
+    "0029_reservation_booking_groups.sql",
   ]) {
     database.exec(readFileSync(`migrations/${file}`, "utf8"));
   }

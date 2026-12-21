@@ -38,7 +38,10 @@ const RESERVATION_COLUMNS = `id, event_slug, origin, status, payment_status, pay
   rate_id, rate_label, unit_price_cents, initial_price_cents, discount_code, party_size,
   requester_name, last_name, first_name,
   email, phone, partner_association, dance_club, group_label, comment, helloasso_order_id,
-  helloasso_item_id, status_locked, reserved_at, created_at, updated_at, anonymized_at`;
+  helloasso_item_id, booking_id, status_locked, reserved_at, created_at, updated_at, anonymized_at`;
+
+/** Personnes ajoutées en plus de la personne principale, par enregistrement. */
+const MAX_COMPANIONS = 30;
 
 const optionalText = (max: number) =>
   z
@@ -107,7 +110,27 @@ const createSchema = z.object({
   comment: fields.comment,
   rateId: fields.rateId,
   unitPriceCents: fields.unitPriceCents.optional(),
-  partySize: fields.partySize,
+  partySize: fields.partySize.optional().default(1),
+  /** Autres personnes de la réservation : une réservation d'une place chacune. */
+  people: z
+    .array(
+      z.object({
+        lastName: fields.lastName,
+        firstName: fields.firstName,
+        rateId: fields.rateId.optional(),
+        unitPriceCents: fields.unitPriceCents.optional(),
+      }),
+      { message: "Liste de personnes invalide." }
+    )
+    .max(MAX_COMPANIONS, `${MAX_COMPANIONS} personnes supplémentaires au maximum.`)
+    .optional()
+    .default([]),
+  /** Ajoute la personne au groupe de cette réservation manuelle. */
+  joinReservationId: z
+    .number({ message: "Réservation de rattachement invalide." })
+    .int("Réservation de rattachement invalide.")
+    .positive("Réservation de rattachement invalide.")
+    .optional(),
   status: fields.status.optional().default("active"),
   paymentStatus: fields.paymentStatus.optional(),
   paymentMeans: fields.paymentMeans,
@@ -242,7 +265,42 @@ async function getDetail(event: ReservationEventRow, url: URL): Promise<Response
     .bind(id, event.slug)
     .first<GenericReservationRow>();
   if (!row) return jsonResponse({ error: "Réservation introuvable." }, 404);
-  if (row.helloasso_order_id === null) return jsonResponse({ order: null });
+  // Les autres personnes de la même réservation : même commande HelloAsso ou même groupe manuel.
+  const groupColumn = row.helloasso_order_id !== null ? "helloasso_order_id" : "booking_id";
+  const groupKey = row.helloasso_order_id ?? row.booking_id;
+  const companions =
+    groupKey === null
+      ? []
+      : (
+          await env.DB.prepare(
+            `SELECT id, last_name, first_name, rate_label, unit_price_cents, party_size, status,
+               payment_status
+             FROM reservations
+             WHERE event_slug = ? AND ${groupColumn} = ? AND id <> ? AND anonymized_at IS NULL
+             ORDER BY id LIMIT 200`
+          )
+            .bind(event.slug, groupKey, row.id)
+            .all<{
+              id: number;
+              last_name: string | null;
+              first_name: string | null;
+              rate_label: string | null;
+              unit_price_cents: number;
+              party_size: number;
+              status: string;
+              payment_status: string;
+            }>()
+        ).results.map((item) => ({
+          id: item.id,
+          lastName: item.last_name,
+          firstName: item.first_name,
+          rateLabel: item.rate_label,
+          unitPriceCents: item.unit_price_cents,
+          partySize: item.party_size,
+          status: item.status,
+          paymentStatus: item.payment_status,
+        }));
+  if (row.helloasso_order_id === null) return jsonResponse({ order: null, companions });
   const [order, payments, refunds, items] = await Promise.all([
     env.DB.prepare(
       `SELECT id, order_date, total_cents, discount_cents, payer_first_name, payer_last_name,
@@ -276,6 +334,7 @@ async function getDetail(event: ReservationEventRow, url: URL): Promise<Response
           refunds: refunds.results,
         }
       : null,
+    companions,
   });
 }
 
@@ -287,56 +346,147 @@ async function rateOf(event: ReservationEventRow, rateId: number) {
     .first<{ id: number; label: string; price_cents: number }>();
 }
 
+function fullName(first: string | null | undefined, last: string | null | undefined) {
+  return [first, last].filter(Boolean).join(" ").trim() || null;
+}
+
+/**
+ * Saisie manuelle. Avec d'autres personnes (`people`) ou un rattachement
+ * (`joinReservationId`), chaque personne devient une réservation d'une place, comme un billet
+ * HelloAsso : même `booking_id`, demandeur = la personne principale, statut, paiement, table et
+ * commentaire communs.
+ */
 async function createReservation(event: ReservationEventRow, body: unknown): Promise<Response> {
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) return invalid(parsed.error);
   const data = parsed.data;
-  const rate = await rateOf(event, data.rateId);
-  if (!rate) {
-    return jsonResponse(
-      { error: "Vérifiez les informations indiquées.", fields: { rateId: "Tarif introuvable." } },
+  const fieldError = (field: string, message: string) =>
+    jsonResponse(
+      { error: "Vérifiez les informations indiquées.", fields: { [field]: message } },
       400
     );
+  const grouped = data.people.length > 0 || data.joinReservationId !== undefined;
+  if (grouped && data.partySize !== 1) {
+    return fieldError("partySize", "Ajoutez chaque personne séparément plutôt qu'un nombre.");
   }
-  const unitPrice = event.kind === "free" ? 0 : (data.unitPriceCents ?? rate.price_cents);
-  const payment = settlePayment(event.kind, unitPrice, data.paymentStatus, data.paymentMeans);
-  if ("error" in payment) {
-    return jsonResponse(
-      { error: "Vérifiez les informations indiquées.", fields: { [payment.field]: payment.error } },
-      400
-    );
-  }
-  const email = data.email ?? null;
-  const result = await env.DB.prepare(
-    `INSERT INTO reservations (
-      event_slug, last_name, first_name, email, email_normalized, party_size, status, origin,
-      payment_status, payment_means, rate_id, rate_label, unit_price_cents, requester_name,
-      phone, partner_association, dance_club, group_label, comment, reserved_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'admin', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-      strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`
-  )
-    .bind(
-      event.slug,
-      data.lastName,
-      data.firstName ?? null,
-      email,
-      email?.toLowerCase() ?? null,
-      data.partySize,
-      data.status,
-      payment.paymentStatus,
-      payment.paymentMeans,
-      rate.id,
-      rate.label,
-      unitPrice,
-      data.requesterName ?? null,
-      data.phone ?? null,
-      data.partnerAssociation ?? null,
-      data.danceClub ?? null,
-      data.groupLabel ?? null,
-      data.comment ?? null
+
+  const statements: D1PreparedStatement[] = [];
+  let bookingId: string | null = null;
+  let requesterName = data.requesterName ?? null;
+  if (data.joinReservationId !== undefined) {
+    const target = await env.DB.prepare(
+      `SELECT id, origin, booking_id, requester_name, first_name, last_name, party_size
+       FROM reservations WHERE id = ? AND event_slug = ? AND anonymized_at IS NULL`
     )
-    .run();
-  return jsonResponse({ success: true, id: Number(result.meta.last_row_id) }, 201);
+      .bind(data.joinReservationId, event.slug)
+      .first<{
+        id: number;
+        origin: string;
+        booking_id: string | null;
+        requester_name: string | null;
+        first_name: string | null;
+        last_name: string | null;
+        party_size: number;
+      }>();
+    if (!target) return jsonResponse({ error: "Réservation de rattachement introuvable." }, 404);
+    if (target.origin === "helloasso") {
+      return jsonResponse(
+        { error: "Une commande HelloAsso ne se complète pas ici : créez une réservation à part." },
+        409
+      );
+    }
+    bookingId = target.booking_id ?? crypto.randomUUID();
+    requesterName = target.requester_name ?? fullName(target.first_name, target.last_name);
+    if (target.booking_id === null) {
+      // COALESCE : si un autre ajout vient de créer le groupe, son identifiant est conservé
+      // (et repris par l'INSERT ci-dessous, dans la même transaction).
+      statements.push(
+        env.DB.prepare(
+          `UPDATE reservations SET booking_id = COALESCE(booking_id, ?),
+             requester_name = COALESCE(requester_name, ?), updated_at = datetime('now')
+           WHERE id = ?`
+        ).bind(bookingId, requesterName, target.id)
+      );
+    }
+  } else if (data.people.length > 0) {
+    bookingId = crypto.randomUUID();
+    requesterName = fullName(data.firstName, data.lastName);
+  }
+
+  const persons = [
+    {
+      lastName: data.lastName,
+      firstName: data.firstName ?? null,
+      rateId: data.rateId,
+      unitPriceCents: data.unitPriceCents,
+      field: "rateId",
+    },
+    ...data.people.map((person) => ({
+      lastName: person.lastName,
+      firstName: person.firstName ?? null,
+      rateId: person.rateId ?? data.rateId,
+      unitPriceCents:
+        person.rateId === undefined
+          ? (person.unitPriceCents ?? data.unitPriceCents)
+          : person.unitPriceCents,
+      field: "people",
+    })),
+  ];
+  const rateCache = new Map<number, Awaited<ReturnType<typeof rateOf>>>();
+  for (const [index, person] of persons.entries()) {
+    if (!rateCache.has(person.rateId))
+      rateCache.set(person.rateId, await rateOf(event, person.rateId));
+    const rate = rateCache.get(person.rateId);
+    if (!rate) return fieldError(person.field, "Tarif introuvable.");
+    const unitPrice = event.kind === "free" ? 0 : (person.unitPriceCents ?? rate.price_cents);
+    // Dans un groupe, une place à 0 € est offerte même si le reste du groupe n'a pas payé.
+    const wanted =
+      grouped && unitPrice === 0 && data.paymentStatus !== "refunded"
+        ? undefined
+        : data.paymentStatus;
+    const payment = settlePayment(event.kind, unitPrice, wanted, data.paymentMeans);
+    if ("error" in payment) return fieldError(payment.field, payment.error);
+    // Coordonnées : celles de la personne principale seulement.
+    const main = index === 0;
+    const email = main ? (data.email ?? null) : null;
+    statements.push(
+      env.DB.prepare(
+        `INSERT INTO reservations (
+          event_slug, last_name, first_name, email, email_normalized, party_size, status, origin,
+          payment_status, payment_means, rate_id, rate_label, unit_price_cents, requester_name,
+          phone, partner_association, dance_club, group_label, comment, booking_id, reserved_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'admin', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          COALESCE((SELECT booking_id FROM reservations WHERE id = ?), ?),
+          strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))`
+      ).bind(
+        event.slug,
+        person.lastName,
+        person.firstName,
+        email,
+        email?.toLowerCase() ?? null,
+        main ? data.partySize : 1,
+        data.status,
+        payment.paymentStatus,
+        payment.paymentMeans,
+        rate.id,
+        rate.label,
+        unitPrice,
+        requesterName,
+        main ? (data.phone ?? null) : null,
+        data.partnerAssociation ?? null,
+        data.danceClub ?? null,
+        data.groupLabel ?? null,
+        main ? (data.comment ?? null) : null,
+        data.joinReservationId ?? null,
+        bookingId
+      )
+    );
+  }
+  const results = await env.DB.batch(statements);
+  const ids = results
+    .slice(statements.length - persons.length)
+    .map((result) => Number(result.meta.last_row_id));
+  return jsonResponse({ success: true, id: ids[0], ids, bookingId }, 201);
 }
 
 async function updateReservation(
@@ -475,6 +625,27 @@ async function updateReservation(
   )
     .bind(...values, id)
     .run();
+  // La personne principale d'un groupe change de nom : le demandeur du groupe suit.
+  if (!fromHelloAsso && current.booking_id !== null && data.requesterName === undefined) {
+    const before = fullName(current.first_name, current.last_name);
+    const after = fullName(
+      data.firstName === undefined ? current.first_name : data.firstName,
+      data.lastName ?? current.last_name
+    );
+    if (
+      before !== null &&
+      after !== null &&
+      before !== after &&
+      current.requester_name === before
+    ) {
+      await env.DB.prepare(
+        `UPDATE reservations SET requester_name = ?, updated_at = datetime('now')
+         WHERE event_slug = ? AND booking_id = ? AND requester_name = ?`
+      )
+        .bind(after, event.slug, current.booking_id, before)
+        .run();
+    }
+  }
   if (fromHelloAsso && data.followHelloAsso && current.helloasso_order_id !== null) {
     await deriveReservationsForOrders(env.DB, [current.helloasso_order_id]);
   }
@@ -557,6 +728,7 @@ async function exportCsv(event: ReservationEventRow, url: URL): Promise<Response
           "Total (€)",
           "Moyen de paiement",
           "Origine",
+          "Groupe",
           "Table",
           "Commentaire",
           "Pointés",
@@ -580,6 +752,11 @@ async function exportCsv(event: ReservationEventRow, url: URL): Promise<Response
           csvEuros(reservation.unitPriceCents * reservation.partySize),
           reservation.paymentMeans ? PAYMENT_MEANS_LABELS[reservation.paymentMeans] : "",
           ORIGIN_LABELS[reservation.origin],
+          reservation.helloassoOrderId !== null
+            ? `HelloAsso ${reservation.helloassoOrderId}`
+            : reservation.bookingId
+              ? `Groupe ${reservation.bookingId.slice(0, 8)}`
+              : "",
           reservation.groupLabel,
           reservation.comment,
           reservation.checkedIn > 0 ? reservation.checkedIn : "",

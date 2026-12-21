@@ -13,8 +13,10 @@ export function createD1Database(database: DatabaseSync): {
 } {
   return {
     async batch(statements) {
-      for (const statement of statements) await statement.run();
-      return [];
+      // Comme D1 : un résultat par requête, dans l'ordre (dont `meta.last_row_id`).
+      const results: unknown[] = [];
+      for (const statement of statements) results.push(await statement.run());
+      return results;
     },
     prepare(sql: string): SqliteStatement {
       let values: Array<string | number | null> = [];

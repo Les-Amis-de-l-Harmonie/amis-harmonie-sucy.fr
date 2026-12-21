@@ -319,3 +319,39 @@ entrées).
 puis fusion et `npm run release`, puis « Tout relire depuis HelloAsso » (ou attendre la relecture
 quotidienne). La migration peut précéder le déploiement sans risque : l'ancien code ignore les
 nouvelles colonnes.
+
+## 11. Réservation manuelle à plusieurs personnes (migration 0029)
+
+**Demande (21/12/2026).** Dans l'ajout manuel, ne plus saisir un demandeur et un nombre de
+personnes, mais ajouter les autres personnes à la réservation ; le demandeur est alors la
+personne principale.
+
+**Fonctionnement.**
+
+- Le formulaire d'ajout demande la personne principale (nom, prénom, e-mail, téléphone, tarif,
+  association partenaire, club de danse), puis « Ajouter une personne » ajoute des lignes (nom,
+  prénom, tarif repris du principal, prix modifiable). Statut, paiement, moyen de paiement, table
+  et commentaire sont communs. Les champs « Demandeur » et « Nombre de personnes » ont disparu de
+  l'ajout.
+- À l'enregistrement : **une réservation par personne** (1 place chacune, comme un billet
+  HelloAsso), toutes avec le même `booking_id` (identifiant de groupe, équivalent manuel de la
+  commande HelloAsso) et `requester_name` = la personne principale. Une place à 0 € d'un groupe
+  est « Offert » même si le reste du groupe est « Non payé ». À la création, e-mail, téléphone et
+  commentaire ne sont portés que par la personne principale ; une personne rattachée ensuite
+  peut avoir les siens.
+- Fiche d'une réservation : les autres personnes de la même réservation (ou de la même commande
+  HelloAsso) sont listées ; « Ajouter une personne à cette réservation » rattache une personne à
+  une réservation manuelle, même saisie seule au départ. Une commande HelloAsso ne se complète
+  pas ainsi. Modification, annulation et suppression restent par personne ; renommer la personne
+  principale met à jour le demandeur du groupe.
+- Sans double comptage : chaque personne compte une place et son propre prix ; la vue par
+  demandeur regroupe le groupe sous le nom du principal ; le mode accueil pointe chaque personne
+  et la recherche par le nom du demandeur trouve tout le groupe ; l'export CSV a une colonne
+  « Groupe » (groupe manuel ou numéro de commande HelloAsso).
+- `party_size` reste pour l'existant (Rencontre, formulaire public gratuit, anciennes saisies) :
+  le champ « Nombre de personnes » n'apparaît plus qu'à la modification d'une réservation qui
+  compte déjà plusieurs personnes.
+
+**Mise en production** : `npx wrangler d1 migrations apply amis-harmonie-db --remote` (0029,
+une colonne et un index), puis fusion et `npm run release`. La migration d'abord : l'ancien code
+ignore la colonne, le nouveau en a besoin.
