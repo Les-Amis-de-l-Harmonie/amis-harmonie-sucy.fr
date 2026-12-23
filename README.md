@@ -39,9 +39,10 @@ Copy the environment file and fill in your keys:
 cp .env.example .env
 ```
 
-| Variable         | Description                               |
-| ---------------- | ----------------------------------------- |
-| `RESEND_API_KEY` | Resend API key for magic-link auth emails |
+| Variable                     | Description                                                                                                |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `RESEND_API_KEY`             | Resend API key for magic-link auth emails                                                                  |
+| `CLOUDFLARE_ANALYTICS_TOKEN` | Optional. Cloudflare token (Zone > Analytics > Read) for the visit statistics shown on the admin dashboard |
 
 Apply database migrations locally:
 

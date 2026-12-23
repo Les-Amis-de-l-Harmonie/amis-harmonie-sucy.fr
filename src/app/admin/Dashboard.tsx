@@ -12,6 +12,7 @@ import {
   UserCheck,
   BarChart3,
 } from "lucide-react";
+import { ANALYTICS_MESSAGES, getVisitAnalytics } from "@/app/api/admin-analytics";
 import { EFFECTIVE_IMAGE_CONSENT_SQL } from "@/lib/image-consent";
 import { logger } from "@/lib/logger";
 import { AttentionCard } from "./AttentionCard";
@@ -94,36 +95,13 @@ async function getStats() {
   };
 }
 
-async function getAnalytics() {
-  try {
-    // In RedwoodSDK, fetch with relative URL might work during SSR and forward cookies
-    const res = await fetch("/api/admin/analytics");
-    if (!res.ok) {
-      console.error("Failed to fetch analytics:", res.statusText);
-      return null;
-    }
-    return await res.json();
-  } catch (error) {
-    console.error("Error fetching analytics:", error);
-    return null;
-  }
-}
-
-interface AnalyticsData {
-  visits: {
-    total: number;
-    last24h: number;
-    last7d: number;
-    last30d: number;
-  };
-}
 export async function AdminDashboard() {
-  const [stats, analyticsResult, attention] = await Promise.all([
+  const [stats, analytics, attention] = await Promise.all([
     getStats(),
-    getAnalytics(),
+    // Appel direct : un Worker ne peut pas faire de fetch vers une adresse relative.
+    getVisitAnalytics(),
     getAttentionCounts(),
   ]);
-  const analytics = analyticsResult as AnalyticsData | null;
 
   const cards = [
     {
@@ -256,87 +234,94 @@ export async function AdminDashboard() {
         <h2 className="text-xl font-semibold text-foreground">
           Statistiques de visite du site public
         </h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card className="border-2 border-indigo-100 dark:border-indigo-900">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Visites totales
-              </CardTitle>
-              <div className="p-2 rounded-lg bg-indigo-100 dark:bg-indigo-900">
-                <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                {analytics?.visits?.total != null
-                  ? new Intl.NumberFormat("fr-FR").format(analytics.visits.total)
-                  : "-"}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Depuis le lancement</p>
-            </CardContent>
-          </Card>
+        {analytics.ok ? (
+          <>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <Card className="border-2 border-indigo-100 dark:border-indigo-900">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    Visites totales
+                  </CardTitle>
+                  <div className="p-2 rounded-lg bg-indigo-100 dark:bg-indigo-900">
+                    <BarChart3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-foreground">
+                    {new Intl.NumberFormat("fr-FR").format(analytics.data.visits.total)}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">Estimation sur un an</p>
+                </CardContent>
+              </Card>
 
-          <Card className="border-2 border-green-100 dark:border-green-900">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                24 dernières heures
-              </CardTitle>
-              <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900">
-                <BarChart3 className="w-4 h-4 text-green-600 dark:text-green-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                {analytics?.visits?.last24h != null
-                  ? new Intl.NumberFormat("fr-FR").format(analytics.visits.last24h)
-                  : "-"}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Visites uniques</p>
-            </CardContent>
-          </Card>
+              <Card className="border-2 border-green-100 dark:border-green-900">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    24 dernières heures
+                  </CardTitle>
+                  <div className="p-2 rounded-lg bg-green-100 dark:bg-green-900">
+                    <BarChart3 className="w-4 h-4 text-green-600 dark:text-green-400" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-foreground">
+                    {new Intl.NumberFormat("fr-FR").format(analytics.data.visits.last24h)}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">Visiteurs uniques du jour</p>
+                </CardContent>
+              </Card>
 
-          <Card className="border-2 border-blue-100 dark:border-blue-900">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                7 derniers jours
-              </CardTitle>
-              <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900">
-                <BarChart3 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                {analytics?.visits?.last7d != null
-                  ? new Intl.NumberFormat("fr-FR").format(analytics.visits.last7d)
-                  : "-"}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Visites uniques</p>
-            </CardContent>
-          </Card>
+              <Card className="border-2 border-blue-100 dark:border-blue-900">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    7 derniers jours
+                  </CardTitle>
+                  <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900">
+                    <BarChart3 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-foreground">
+                    {new Intl.NumberFormat("fr-FR").format(analytics.data.visits.last7d)}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Visiteurs uniques par jour, cumulés
+                  </p>
+                </CardContent>
+              </Card>
 
-          <Card className="border-2 border-purple-100 dark:border-purple-900">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                30 derniers jours
-              </CardTitle>
-              <div className="p-2 rounded-lg bg-purple-100 dark:bg-purple-900">
-                <BarChart3 className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-foreground">
-                {analytics?.visits?.last30d != null
-                  ? new Intl.NumberFormat("fr-FR").format(analytics.visits.last30d)
-                  : "-"}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">Visites uniques</p>
-            </CardContent>
-          </Card>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          * Les statistiques de visite sont fournies par Cloudflare Analytics. Connectez-vous à
-          votre dashboard Cloudflare pour des données détaillées.
-        </p>
+              <Card className="border-2 border-purple-100 dark:border-purple-900">
+                <CardHeader className="flex flex-row items-center justify-between pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    30 derniers jours
+                  </CardTitle>
+                  <div className="p-2 rounded-lg bg-purple-100 dark:bg-purple-900">
+                    <BarChart3 className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-foreground">
+                    {new Intl.NumberFormat("fr-FR").format(analytics.data.visits.last30d)}
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Visiteurs uniques par jour, cumulés
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              * Les statistiques de visite sont fournies par Cloudflare Analytics. Connectez-vous à
+              votre dashboard Cloudflare pour des données détaillées.
+            </p>
+          </>
+        ) : (
+          <p
+            role="status"
+            className="rounded-xl border-2 border-border bg-muted p-4 text-sm text-foreground"
+          >
+            {ANALYTICS_MESSAGES[analytics.reason]}
+          </p>
+        )}
       </div>
     </div>
   );

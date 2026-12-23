@@ -1,10 +1,45 @@
+import { env } from "cloudflare:workers";
 import { requireAdminAuth } from "@/app/api/auth";
-
 import { logger } from "@/lib/logger";
-const CLOUDFLARE_API_TOKEN = "7cvjvmdYnGEdxIHiw6-1CweeHzkpl7OA3CjymNv9";
-const ZONE_TAG = "amis-harmonie-sucy.fr";
 
-interface AnalyticsData {
+const GRAPHQL_ENDPOINT = "https://api.cloudflare.com/client/v4/graphql";
+/** Identifiant (public) de la zone amis-harmonie-sucy.fr : l'API refuse le nom de domaine. */
+const ZONE_TAG = "5f86a044f6aa000f92d058e2bf28a68f";
+/** Le tableau de bord attend cette réponse : une API lente ne doit pas le bloquer. */
+const TIMEOUT_MS = 5000;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * `httpRequests1dGroups` n'a pas de champ « visits » : le nombre de visites vient des visiteurs
+ * uniques de chaque jour (`uniq.uniques`), additionnés sur la période.
+ */
+const QUERY = `
+  query GetZoneAnalytics($zoneTag: string, $since: Date, $until: Date) {
+    viewer {
+      zones(filter: { zoneTag: $zoneTag }) {
+        httpRequests1dGroups(
+          limit: 30
+          filter: { date_geq: $since, date_leq: $until }
+          orderBy: [date_DESC]
+        ) {
+          dimensions {
+            date
+          }
+          sum {
+            requests
+            pageViews
+          }
+          uniq {
+            uniques
+          }
+        }
+      }
+    }
+  }
+`;
+
+export interface AnalyticsData {
   visits: {
     total: number;
     last24h: number;
@@ -22,168 +57,141 @@ interface AnalyticsData {
   };
 }
 
-export async function handleAdminAnalyticsApi(request: Request): Promise<Response> {
-  // Verify admin authentication
-  const auth = await requireAdminAuth(request);
-  if (auth instanceof Response) return auth;
+export type AnalyticsFailure = "missing_token" | "refused" | "unavailable";
+
+export type AnalyticsResult =
+  | { ok: true; data: AnalyticsData }
+  | { ok: false; reason: AnalyticsFailure };
+
+/** Messages montrés aux administrateurs : ni nom de secret, ni réponse de Cloudflare. */
+export const ANALYTICS_MESSAGES: Record<AnalyticsFailure, string> = {
+  missing_token:
+    "Les statistiques de visite ne sont pas encore configurées. Le reste de l'administration fonctionne normalement.",
+  refused:
+    "Cloudflare a refusé l'accès aux statistiques de visite : l'autorisation du site est à vérifier.",
+  unavailable:
+    "Les statistiques de visite sont momentanément indisponibles. Réessayez dans quelques minutes.",
+};
+
+interface DailyStats {
+  dimensions: { date: string };
+  sum: { pageViews: number; requests: number };
+  uniq: { uniques: number };
+}
+
+interface GraphQLResponse {
+  errors?: { message?: string }[] | null;
+  data?: { viewer?: { zones?: { httpRequests1dGroups?: DailyStats[] }[] } } | null;
+}
+
+function readToken(): string {
+  const value = (env as unknown as Record<string, unknown>).CLOUDFLARE_ANALYTICS_TOKEN;
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** Cloudflare signale un refus par un 401/403, ou par un 200/400 avec un message d'erreur. */
+function isRefusal(status: number, messages: string): boolean {
+  return (
+    status === 401 ||
+    status === 403 ||
+    /authori[sz]ed|authentication|authorization|does not have access/i.test(messages)
+  );
+}
+
+function summarize(days: DailyStats[]): AnalyticsData {
+  const now = Date.now();
+  const visits = { total: 0, last24h: 0, last7d: 0, last30d: 0 };
+  const pageViews = { total: 0, last24h: 0, last7d: 0, last30d: 0 };
+  let requests = 0;
+
+  for (const day of days) {
+    const age = (now - new Date(day.dimensions.date).getTime()) / DAY_MS;
+    const dayVisits = day.uniq.uniques || 0;
+    const dayPageViews = day.sum.pageViews || 0;
+
+    pageViews.total += dayPageViews;
+    requests += day.sum.requests || 0;
+
+    if (age <= 1) {
+      visits.last24h += dayVisits;
+      pageViews.last24h += dayPageViews;
+    }
+    if (age <= 7) {
+      visits.last7d += dayVisits;
+      pageViews.last7d += dayPageViews;
+    }
+    if (age <= 30) {
+      visits.last30d += dayVisits;
+      pageViews.last30d += dayPageViews;
+    }
+  }
+
+  // Estimation sur un an : l'API ne donne ici que les 30 derniers jours.
+  visits.total = days.length > 0 ? Math.round((visits.last30d / days.length) * 365) : 0;
+
+  return { visits, pageViews, requests: { total: requests } };
+}
+
+/** Lit les statistiques de visite. Ne lève jamais : le tableau de bord doit rester affiché. */
+export async function getVisitAnalytics(): Promise<AnalyticsResult> {
+  const token = readToken();
+  if (!token) {
+    logger.warn("Visit analytics: CLOUDFLARE_ANALYTICS_TOKEN is not set");
+    return { ok: false, reason: "missing_token" };
+  }
 
   try {
-    // Get date ranges
-    const endDate = new Date();
-    const startDate30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-
-    // GraphQL query for Cloudflare Analytics
-    const query = `
-      query GetZoneAnalytics($zoneTag: string!, $since: Time!, $until: Time!) {
-        viewer {
-          zones(filter: { zoneTag: $zoneTag }) {
-            httpRequests1dGroups(
-              limit: 30,
-              filter: { date_geq: $since, date_leq: $until }
-              orderBy: [date_DESC]
-            ) {
-              dimensions {
-                date
-              }
-              sum {
-                requests
-                pageViews
-                visits
-              }
-            }
-          }
-        }
-      }
-    `;
-
-    const response = await fetch("https://api.cloudflare.com/client/v4/graphql", {
+    const now = Date.now();
+    const response = await fetch(GRAPHQL_ENDPOINT, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`,
+        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        query,
+        query: QUERY,
         variables: {
           zoneTag: ZONE_TAG,
-          since: startDate30d.toISOString().split("T")[0],
-          until: endDate.toISOString().split("T")[0],
+          since: new Date(now - 30 * DAY_MS).toISOString().split("T")[0],
+          until: new Date(now).toISOString().split("T")[0],
         },
       }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      logger.error("Cloudflare Analytics API error:", errorText);
-      return new Response(JSON.stringify({ error: "Failed to fetch analytics from Cloudflare" }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
+    const body = (await response.json().catch(() => null)) as GraphQLResponse | null;
+    const messages = (body?.errors ?? []).map((error) => error.message ?? "").join(" | ");
+
+    if (!response.ok || !body || body.errors?.length) {
+      logger.error("Cloudflare Analytics API error:", messages, { status: response.status });
+      const refused = isRefusal(response.status, messages);
+      return { ok: false, reason: refused ? "refused" : "unavailable" };
     }
 
-    const data = (await response.json()) as {
-      errors?: unknown;
-      data?: {
-        viewer?: {
-          zones?: {
-            httpRequests1dGroups?: {
-              dimensions: { date: string };
-              sum: { visits: number; pageViews: number; requests: number };
-            }[];
-          }[];
-        };
-      };
-    };
-
-    if (data.errors) {
-      logger.error("GraphQL errors:", data.errors);
-      return new Response(JSON.stringify({ error: "GraphQL query failed", details: data.errors }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
+    const days = body.data?.viewer?.zones?.[0]?.httpRequests1dGroups;
+    if (!days) {
+      // Zone absente de la réponse : le jeton n'y a pas accès.
+      logger.error("Cloudflare Analytics API returned no zone");
+      return { ok: false, reason: "refused" };
     }
 
-    // Process the data to extract metrics
-    const dailyStats = data?.data?.viewer?.zones?.[0]?.httpRequests1dGroups || [];
-
-    // Calculate metrics for different periods
-    let last24h = 0;
-    let last7d = 0;
-    let last30d = 0;
-    let totalPageViews = 0;
-    let totalRequests = 0;
-    let last24hPageViews = 0;
-    let last7dPageViews = 0;
-    let last30dPageViews = 0;
-
-    const now = new Date();
-
-    dailyStats.forEach(
-      (day: {
-        dimensions: { date: string };
-        sum: { visits: number; pageViews: number; requests: number };
-      }) => {
-        const dayDate = new Date(day.dimensions.date);
-        const daysDiff = (now.getTime() - dayDate.getTime()) / (1000 * 60 * 60 * 24);
-        const visits = day.sum.visits || 0;
-        const pageViews = day.sum.pageViews || 0;
-        const requests = day.sum.requests || 0;
-
-        // Accumulate totals (all available data)
-        totalPageViews += pageViews;
-        totalRequests += requests;
-
-        // Last 24 hours (most recent day)
-        if (daysDiff <= 1) {
-          last24h += visits;
-          last24hPageViews += pageViews;
-        }
-
-        // Last 7 days
-        if (daysDiff <= 7) {
-          last7d += visits;
-          last7dPageViews += pageViews;
-        }
-
-        // Last 30 days
-        if (daysDiff <= 30) {
-          last30d += visits;
-          last30dPageViews += pageViews;
-        }
-      }
-    );
-
-    // Estimate total visits based on available data
-    // This is an approximation since we only have 30 days of daily data
-    const avgDailyVisits = dailyStats.length > 0 ? last30d / dailyStats.length : 0;
-    const estimatedTotal = Math.round(avgDailyVisits * 365); // Rough estimate for a year
-
-    const analytics: AnalyticsData = {
-      visits: {
-        total: estimatedTotal,
-        last24h,
-        last7d,
-        last30d,
-      },
-      pageViews: {
-        total: totalPageViews,
-        last24h: last24hPageViews,
-        last7d: last7dPageViews,
-        last30d: last30dPageViews,
-      },
-      requests: {
-        total: totalRequests,
-      },
-    };
-
-    return new Response(JSON.stringify(analytics), {
-      headers: { "Content-Type": "application/json" },
-    });
+    return { ok: true, data: summarize(days) };
   } catch (error) {
-    logger.error("Analytics API error:", error);
-    return new Response(JSON.stringify({ error: "Failed to fetch analytics" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    // Une erreur d'en-tête peut citer le jeton : il est retiré avant d'être journalisé.
+    logger.error("Analytics API error:", String(error).replaceAll(token, "***"));
+    return { ok: false, reason: "unavailable" };
   }
+}
+
+export async function handleAdminAnalyticsApi(request: Request): Promise<Response> {
+  const auth = await requireAdminAuth(request);
+  if (auth instanceof Response) return auth;
+
+  const result = await getVisitAnalytics();
+  if (result.ok) return Response.json(result.data);
+
+  return Response.json(
+    { error: ANALYTICS_MESSAGES[result.reason] },
+    { status: result.reason === "missing_token" ? 503 : 502 }
+  );
 }

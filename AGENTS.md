@@ -195,7 +195,10 @@ Helpers in use are `route`, `render`, `layout` and `defineApp`; `prefix()` is no
 | `env.CACHE`  | KV     | `amis-harmonie-cache`  | Page cache + version tracking |
 | `env.ASSETS` | Assets | `public/`              | Static files served in prod   |
 
-Secret: **`RESEND_API_KEY`** (required — magic-link emails). Tunable vars in
+Secrets: **`RESEND_API_KEY`** (required — magic-link emails) and `CLOUDFLARE_ANALYTICS_TOKEN`
+(optional — visit statistics on the admin dashboard, `src/app/api/admin-analytics.ts`; token
+limited to « Zone > Analytics > Read »; when missing or refused the dashboard shows a message).
+This repository is **public**: never write a token in the code. Tunable vars in
 `wrangler.jsonc`: `LOG_LEVEL`, `CACHE_TTL_SECONDS`,
 `CACHE_STALE_WHILE_REVALIDATE_SECONDS`, and `RATE_LIMIT_{AUTH,CONTACT,GUESTBOOK,UPLOAD}_MAX`.
 
@@ -485,7 +488,7 @@ Vitest with `happy-dom`, `globals: true`, setup in `src/__tests__/setup.ts`, and
 `cloudflare:workers` aliased to `src/__tests__/mocks/cloudflare-workers.ts`.
 Tests live in `__tests__/` directories colocated with the code.
 
-Current baseline: **124 test files on disk, 123 executed, 1237 tests passing** —
+Current baseline: **125 test files on disk, 124 executed, 1255 tests passing** —
 `src/lib/__tests__/cache.test.ts` is excluded in `vitest.config.ts` because it needs
 real Cloudflare bindings. Test names are written in French, matching the codebase.
 

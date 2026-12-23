@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { AdminDashboard } from "../Dashboard";
 import { AttentionCard } from "../AttentionCard";
 
-vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 
 const originalDb = env.DB;
 const thisYear = new Date().getFullYear();
@@ -164,5 +164,56 @@ describe("AdminDashboard — carte « À vérifier »", () => {
 
     expect(screen.getByRole("heading", { name: "Tableau de bord" })).toBeInTheDocument();
     expect(screen.queryByTestId("attention-card")).toBeNull();
+  });
+});
+
+describe("AdminDashboard — statistiques de visite", () => {
+  const envRecord = env as unknown as Record<string, unknown>;
+
+  beforeEach(() => {
+    stubDatabase([], []);
+    envRecord.CLOUDFLARE_ANALYTICS_TOKEN = "jeton-de-test";
+  });
+
+  afterEach(() => {
+    env.DB = originalDb;
+    delete envRecord.CLOUDFLARE_ANALYTICS_TOKEN;
+    vi.unstubAllGlobals();
+  });
+
+  it("affiche les chiffres de Cloudflare", async () => {
+    const today = new Date().toISOString().split("T")[0];
+    const httpRequests1dGroups = [
+      { dimensions: { date: today }, sum: { pageViews: 9, requests: 99 }, uniq: { uniques: 42 } },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ data: { viewer: { zones: [{ httpRequests1dGroups }] } } }))
+    );
+
+    render(await AdminDashboard());
+
+    expect(screen.getAllByText("42")).toHaveLength(3); // jour, 7 jours, 30 jours
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("explique l'absence de secret et garde le reste du tableau de bord", async () => {
+    delete envRecord.CLOUDFLARE_ANALYTICS_TOKEN;
+
+    render(await AdminDashboard());
+
+    expect(screen.getByRole("status")).toHaveTextContent("ne sont pas encore configurées");
+    expect(screen.getByText("Livre d'Or")).toBeInTheDocument();
+  });
+
+  it("signale un refus de Cloudflare", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ errors: [{ message: "Unauthorized" }] }, { status: 401 }))
+    );
+
+    render(await AdminDashboard());
+
+    expect(screen.getByRole("status")).toHaveTextContent("Cloudflare a refusé l'accès");
   });
 });
